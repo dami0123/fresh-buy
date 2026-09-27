@@ -49,7 +49,7 @@
 - **categories（分类货架）**：存放商品的分类信息，比如「新鲜水果」「肉禽蛋品」「粮油调味」。有了它，用户就能在首页快速找到想要购买的类别。关键字段：`key` (与 `products.category` 对应的英文标识), `name` (中文名), `sort` (Number, 升序排列), `icon` (可选, 云存储 fileID), `enabled` (Boolean, 是否启用)。
 - **products（商品仓库）**：存放所有售卖的生鲜信息，比如西红柿、牛肉卷的名称、价格、图片和库存。关键字段：`name`, `price` (Number), `stock` (Number), `category` (对应 `categories.key`), `images` (Array), `status` (1 上架 / 0 下架), `createTime`。
 - **cart（购物车）**：存放用户还没下单、准备购买的商品信息，比如加了 1 斤排骨和 2 个苹果。关键字段：`userId`, `_openid` (云函数建档时必须显式写入，供「仅创建者可读写」权限比对), `productId`, `count`。
-- **orders（订单记录）**：存放用户的历史订单和当前订单，记录他买了什么、花了多少钱、订单现在是什么状态。关键字段：`orderNo`, `userId` (openid), `items` (Array), `totalPrice`, `status` (1:待发货, 2:待确认发货, 3:配送中, 4:已完成, 5:售后中, 6:已关闭；**无支付环节，0 已废弃**), `address` (Object, 下单时的收货地址快照), `shipPhotos` (Array, 商家发货照片 fileID, 固定 3 张), `shipRejectReason` (String, 买家驳回原因), `return` (Object, 售后子对象: photos[] / aiResult{} / liable / resolution / refundAt), `reshipCount` (Number, 重发次数), `createTime`, `updateTime`。
+- **orders（订单记录）**：存放用户的历史订单和当前订单，记录他买了什么、花了多少钱、订单现在是什么状态。关键字段：`orderNo`, `userId` (openid), `items` (Array), `totalPrice`, `status` (1:待发货, 2:待确认发货, 3:配送中, 4:已完成, 5:售后中, 6:已关闭；**无支付环节，0 已废弃**), `address` (Object, 下单时的收货地址快照), `shipPhotos` (Array, 商家发货照片 fileID, 固定 3 张), `shipPhotoHistory` (Array, 归档的历史发货轮次，每项结构 `{photos[], archivedAt}`), `shipRejectReason` (String, 买家驳回原因), `return` (Object, 售后子对象: photos[] / applyReason (String, 买家填写的退货申请文字原因) / aiResult{} / liable / resolution / refundAt), `reshipCount` (Number, 重发次数), `createTime`, `updateTime`。
 
 #### categories 使用说明
 - **关联方式**：`categories.key` 是业务主键，`products.category` 存的就是这个值（如 `vegetable`）。不使用自动生成的 `_id` 做关联，因为 `_id` 不可读且无法在代码里硬编码。

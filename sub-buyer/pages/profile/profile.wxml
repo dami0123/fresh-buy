@@ -31,6 +31,14 @@
     </view>
   </view>
 
+  <!-- ==================== 退出登录 ==================== -->
+  <view class="card">
+    <view class="entry entry-last" bindtap="onLogout">
+      <text class="entry-label entry-danger">退出登录 / 切换账号</text>
+      <text class="entry-arrow">›</text>
+    </view>
+  </view>
+
   <view class="hint">个人中心为本次新增的基础骨架，内部业务逻辑尚未实现。</view>
 
   <!-- 底部导航（自定义组件，见 sub-buyer/components/bottom-nav） -->

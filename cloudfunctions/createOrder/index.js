@@ -1,6 +1,9 @@
 // cloudfunctions/createOrder —— 创建订单
 // 安全约定（CLAUDE.md「商家端特别约定」）：前端只传 productId 与数量，
 // 商品单价与订单总价一律在服务端依据数据库现价重新计算，杜绝前端篡改金额。
+//
+// 订单归属：orders.sellerId 同样在服务端从**订单里的商品**推导得出，前端不传。
+// 商家端（getSellerOrders）按它过滤，保证商家只看得到自己的订单。
 const cloud = require('wx-server-sdk')
 
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
@@ -155,6 +158,24 @@ exports.main = async (event) => {
       })
     }
 
+    // ---- 订单归属：sellerId 从订单里的商品推导，不由前端传入 ----
+    // 旧商品（seedProducts 造的 12 条、改造前建的）没有 sellerId，归一成空串。
+    // 空串与任何商家兼容，所以旧商品照常可买，现有下单流程不回归。
+    const sellerIds = []
+    orderItems.forEach((item) => {
+      const product = productMap[item.productId]
+      const owner = (product && product.sellerId) || ''
+      if (owner && sellerIds.indexOf(owner) === -1) {
+        sellerIds.push(owner)
+      }
+    })
+    // 订单只有一个 sellerId 字段，混商家的订单会有一半商品永远不出现在对应商家的
+    // 订单列表里（也就永远发不出去），所以直接拦下，让买家分开下单。
+    if (sellerIds.length > 1) {
+      return { code: -1, msg: '同一订单仅支持购买同一商家的商品，请分开下单' }
+    }
+    const sellerId = sellerIds[0] || ''
+
     // 避免浮点误差，保留两位小数
     totalPrice = Number(totalPrice.toFixed(2))
 
@@ -163,6 +184,9 @@ exports.main = async (event) => {
     const order = {
       orderNo: generateOrderNo(),
       userId: OPENID,
+      // 商家侧按这个字段过滤（getSellerOrders），旧订单没有该字段，
+      // 商家端查询里用 _.exists(false) 兼容，不能让它们从商家端消失
+      sellerId,
       items: orderItems,
       totalPrice,
       status: 1, // 1:待发货 2:待确认发货 3:配送中 4:已完成 5:售后中 6:已关闭

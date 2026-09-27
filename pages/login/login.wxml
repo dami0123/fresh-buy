@@ -1,0 +1,138 @@
+<!-- pages/login/login.wxml —— 登录 / 注册（账号密码 + 微信一键登录） -->
+<!--
+  ⚠️ 本页**不能**包 guardPage：它是身份的入口，包上之后任何身份都会
+  被守卫弹走，形成无限循环。
+-->
+<view class="page">
+
+  <view class="brand">
+    <view class="logo">🥬</view>
+    <view class="title">FreshBuy 生鲜</view>
+    <view class="subtitle">账号密码登录 · 与微信登录并行</view>
+  </view>
+
+  <!-- ==================== 账号密码 ==================== -->
+  <view class="card panel">
+
+    <!-- 登录 / 注册 切换 -->
+    <view class="tabs">
+      <view
+        class="tab {{mode === 'login' ? 'tab-active' : ''}}"
+        data-mode="login"
+        bindtap="onModeTap"
+      >登录</view>
+      <view
+        class="tab {{mode === 'register' ? 'tab-active' : ''}}"
+        data-mode="register"
+        bindtap="onModeTap"
+      >注册</view>
+    </view>
+
+    <!-- 身份选择 -->
+    <view class="label">选择身份</view>
+    <view class="role-row">
+      <view
+        wx:for="{{roleOptions}}"
+        wx:key="value"
+        class="role-item {{role === item.value ? 'role-active' : ''}}"
+        data-role="{{item.value}}"
+        bindtap="onRoleTap"
+      >
+        <view class="role-name">{{item.label}}</view>
+        <view class="role-desc">{{item.desc}}</view>
+      </view>
+    </view>
+
+    <!-- 用户名 -->
+    <view class="label">用户名</view>
+    <input
+      class="input"
+      value="{{username}}"
+      data-field="username"
+      bindinput="onInput"
+      placeholder="3-20 位字母、数字或下划线"
+      placeholder-class="placeholder"
+    />
+
+    <!-- 密码 -->
+    <view class="label">密码</view>
+    <view class="input-wrap">
+      <input
+        class="input input-pwd"
+        password="{{!showPwd.password}}"
+        value="{{password}}"
+        data-field="password"
+        bindinput="onInput"
+        placeholder="{{pwdHintText}}"
+        placeholder-class="placeholder"
+      />
+      <view
+        class="pwd-toggle"
+        data-field="password"
+        bindtap="onTogglePwd"
+      >{{showPwd.password ? '隐藏' : '显示'}}</view>
+    </view>
+
+    <!-- 确认密码：仅注册时出现 -->
+    <block wx:if="{{mode === 'register'}}">
+      <view class="label">确认密码</view>
+      <view class="input-wrap">
+        <input
+          class="input input-pwd"
+          password="{{!showPwd.password2}}"
+          value="{{password2}}"
+          data-field="password2"
+          bindinput="onInput"
+          placeholder="请再输入一次"
+          placeholder-class="placeholder"
+        />
+        <view
+          class="pwd-toggle"
+          data-field="password2"
+          bindtap="onTogglePwd"
+        >{{showPwd.password2 ? '隐藏' : '显示'}}</view>
+      </view>
+    </block>
+
+    <view class="error-text" wx:if="{{error}}">{{error}}</view>
+
+    <button
+      class="btn btn-primary"
+      bindtap="onSubmit"
+      loading="{{submitting}}"
+      disabled="{{submitting}}"
+    >{{mode === 'register' ? '注册并登录' : '登录'}}</button>
+
+  </view>
+
+  <!-- ==================== 微信快捷登录（次要入口，页面底部） ==================== -->
+  <!--
+    由启动页移入（原「进入用户端 / 进入商家端」）。两个按钮各带明确身份，
+    点哪个就进哪边，不再有「按实际身份进、不看身份选择器」的通用按钮 ——
+    那正是两套登录方式混淆的来源。
+
+    与上方账号密码表单的关系：这是**独立的第二条登录路径**。上方的身份选择器
+    只作用于账号密码表单，对这里没有影响；这边的身份由所点的按钮决定，
+    若与微信号已绑定的身份不符，会弹窗提示并留在本页（不跳转）。
+  -->
+  <view class="wx-area">
+    <view class="divider">
+      <view class="divider-line"></view>
+      <view class="divider-text">微信快捷登录</view>
+      <view class="divider-line"></view>
+    </view>
+
+    <button
+      wx:for="{{wxOptions}}"
+      wx:key="value"
+      class="btn btn-plain btn-sm"
+      data-role="{{item.value}}"
+      bindtap="onWxLogin"
+      loading="{{wxLoadingRole === item.value}}"
+      disabled="{{wxLoadingRole !== ''}}"
+    >{{item.text}}</button>
+
+    <view class="note">按微信号已绑定的身份进入，选错身份会有提示</view>
+  </view>
+
+</view>

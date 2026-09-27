@@ -69,3 +69,8 @@
   font-size: 24rpx;
   color: #999;
 }
+
+/* 危险操作（退出登录）：与全局的错误红保持一致 */
+.entry-danger {
+  color: #e64340;
+}

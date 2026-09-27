@@ -8,6 +8,23 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const users = db.collection('users')
 
+/**
+ * 剔除敏感字段后再返回给前端。
+ *
+ * 本函数把整条用户文档当 userInfo 返回，而 utils/auth.js 与 pages/index 会把它
+ * 塞进 globalData —— 用用户名密码注册过的账号文档里带 passwordHash，
+ * 不剔掉就等于把密码哈希发到了客户端。
+ *
+ * 用 JS 里删字段而不是数据库的 .field() 投影：投影写法容易连 _id / address 一起剔掉，
+ * 而 order-confirm 页依赖 userInfo.address 做地址预填。
+ */
+function sanitizeUser(user) {
+  if (!user) return null
+  const safe = { ...user }
+  delete safe.passwordHash
+  return safe
+}
+
 exports.main = async () => {
   const { OPENID, APPID, UNIONID } = cloud.getWXContext()
 
@@ -21,7 +38,7 @@ exports.main = async () => {
         code: 0,
         openid: OPENID,
         role: userInfo.role || 'buyer',
-        userInfo
+        userInfo: sanitizeUser(userInfo)
       }
     }
 
@@ -44,7 +61,7 @@ exports.main = async () => {
       code: 0,
       openid: OPENID,
       role: newUser.role,
-      userInfo: { ...newUser, _id: addRes._id }
+      userInfo: sanitizeUser({ ...newUser, _id: addRes._id })
     }
   } catch (err) {
     console.error('[login] 登录失败', err)
