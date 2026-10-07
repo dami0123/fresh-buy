@@ -1,26 +1,33 @@
-<!-- pages/index/index.wxml —— 启动页 / 身份选择页 -->
+<!-- pages/index/index.wxml —— 首页 / 登录入口页 -->
+<!--
+  上下分区结构：
+    上半部分绿色品牌区 —— Logo + 主标题（标语已移出，不再和标题挤在绿块里）
+    下半部分白色留白区 —— 唯一主按钮 + 按钮下方一行小字标语
+
+  这里没有、也不应该再有「进入用户端 / 进入商家端」按钮：它们不看账号就能
+  直进 sub-buyer / sub-seller。进哪一端由登录页按账号真实身份决定，
+  见 pages/login/login.js。
+-->
 <view class="page">
 
-  <view class="brand">
+  <!-- ============ 上半部分：绿色品牌区 ============ -->
+  <view class="hero">
     <view class="logo">🥬</view>
     <view class="title">FreshBuy 生鲜</view>
-    <view class="subtitle">新鲜直达 · 双端一体</view>
   </view>
 
-  <!-- 登录中 -->
-  <view class="loading" wx:if="{{loading}}">正在识别身份…</view>
+  <!-- ============ 下半部分：白色留白区 ============ -->
+  <view class="panel">
+    <button
+      class="btn"
+      hover-class="btn-hover"
+      hover-start-time="20"
+      hover-stay-time="80"
+      bindtap="onGoLogin"
+    >账号密码登录 / 注册</button>
 
-  <!-- 云环境异常 -->
-  <view class="error-box" wx:elif="{{error}}">
-    <view class="error-text">{{error}}</view>
-    <button class="btn btn-primary" bindtap="login">重试</button>
-  </view>
-
-  <!-- 手动选择身份：login 成功后停留本页，由用户点击进入对应端 -->
-  <view class="actions" wx:else>
-    <view class="hint">当前账号身份：{{roleText}}</view>
-    <button class="btn btn-primary" bindtap="onEnterBuyer">进入用户端</button>
-    <button class="btn btn-plain" bindtap="onEnterSeller">进入商家端</button>
+    <!-- 标语：按钮下方的一行小字 -->
+    <view class="subtitle">新鲜直达 · 每日优选</view>
   </view>
 
 </view>

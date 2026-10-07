@@ -29,4 +29,9 @@
   <!-- 新增入口 -->
   <view class="fab" bindtap="onCreate">＋</view>
 
+  <!-- 底部导航（自定义组件，见 sub-seller/components/bottom-nav）
+       放在 .fab 之后：两者都是定位元素，靠 DOM 顺序保证导航条压在上面。
+       高度为 100rpx，所以 .fab 的 bottom 已抬到 160rpx 避开它（见 wxss）。 -->
+  <bottom-nav current="product" />
+
 </view>

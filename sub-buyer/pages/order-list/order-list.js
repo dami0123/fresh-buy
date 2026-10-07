@@ -7,7 +7,10 @@
 // 可信 OPENID 过滤，从根本上保证只返回本人的订单（见该函数头部注释）。
 const { formatPrice, formatTime } = require('../../../utils/format')
 const { toDate, toDisplayUrls } = require('../../utils/display')
-const { ORDER_STATUS, ORDER_STATUS_TEXT, ORDER_STATUS_THEME } = require('../../../utils/constant')
+const { ROLE, ORDER_STATUS, ORDER_STATUS_TEXT, ORDER_STATUS_THEME } = require('../../../utils/constant')
+
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { guardPage } = require('../../../utils/auth')
 
 const PAGE_SIZE = 10 // 与 getMyOrders 的默认值一致，上限为 20
 
@@ -60,7 +63,7 @@ function decorateOrder(order) {
   }
 }
 
-Page({
+Page(guardPage(ROLE.BUYER, {
   data: {
     tabs: TABS,
     activeStatus: -1,        // 当前 tab 的状态值，-1 表示全部
@@ -234,4 +237,4 @@ Page({
       fail: () => wx.redirectTo({ url: '/sub-buyer/pages/home/home' })
     })
   }
-})
+}))

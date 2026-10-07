@@ -1,0 +1,9 @@
+{
+  "name": "applyReturn",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家提交售后申请（写 returnOrder + 同步调 aiJudge 判责，订单 3/4 → 5 或回退 4）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

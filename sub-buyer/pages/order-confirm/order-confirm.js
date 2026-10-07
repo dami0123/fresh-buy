@@ -3,8 +3,16 @@
 // 提交调 createOrder 云函数，入参 { items, address }；address 必须按下单时的快照写入
 // （CLAUDE.md「地址快照原则」），不得只传 users 的引用或 _id，
 // 否则用户事后修改收货地址，历史订单的地址会跟着变。
+//
+// createOrder 一次做完两件事：把这份地址存回**当前登录账号**的 users.address
+// （供下次进本页预填），以及用同一份内容生成订单快照。
+// 归属由云函数内 getWXContext() 的可信 OPENID 解析，前端无法指定要改谁的记录。
 const { formatPrice, calcTotal } = require('../../../utils/format')
 const { parseAddressText, formatRegion } = require('../../utils/address')
+
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { ROLE } = require('../../../utils/constant')
+const { guardPage } = require('../../../utils/auth')
 
 const db = wx.cloud.database()
 
@@ -35,7 +43,30 @@ const ADDRESS_FIELDS = [
 /** 地址不完整时的统一提示文案 */
 const ADDRESS_INCOMPLETE_MSG = '请填写完整的收货地址（收货人、手机号、省市区与详细地址）'
 
-Page({
+/** 联系方式格式不合法时的提示文案 */
+const PHONE_INVALID_MSG = '手机号格式不正确，请检查后重试'
+
+/**
+ * 联系方式格式：手机号 或 座机。
+ * 规则与 createOrder 云函数内的 isValidPhone 保持一致 —— 前端拦下的和云端拦下的
+ * 必须是同一批数据，否则会出现「前端放行、云端报错」这种用户看不懂的组合。
+ * 改这里时记得同步改云函数那一份。
+ */
+const MOBILE_RE = /^1[3-9]\d{9}$/
+const TEL_RE = /^0\d{2,3}-?\d{7,8}$/
+
+/**
+ * 校验联系方式。先剥掉空格与 +86 前缀再判断，
+ * 让「138 1234 5678」「+8613812345678」这类常见写法都能通过。
+ *
+ * @return {boolean} true 表示格式合法
+ */
+function isValidPhone(raw) {
+  const phone = String(raw == null ? '' : raw).replace(/\s/g, '').replace(/^\+?86/, '')
+  return MOBILE_RE.test(phone) || TEL_RE.test(phone)
+}
+
+Page(guardPage(ROLE.BUYER, {
   data: {
     address: { ...EMPTY_ADDRESS },
     region: [],        // picker mode="region" 的绑定值 [省, 市, 区]
@@ -307,12 +338,19 @@ Page({
   },
 
   /**
-   * 收货地址校验：六个必填项必须都是非空字符串（trim 后），缺任意一项即拦截。
+   * 收货地址校验：六个必填项必须都是非空字符串（trim 后），缺任意一项即拦截；
+   * 必填都齐了之后，再单独校验手机号格式。
+   *
+   * 为什么格式校验放在必填校验之后：手机号为空时应该提示「请补全手机号」，
+   * 而不是「格式不正确」—— 后者会让用户以为是已填的内容写错了。
    *
    * 注意：这里只是「尽早给出提示」的前端校验。真正的安全校验以云函数为准，
    * 前端拦截不能替代服务端校验。
    *
-   * @return {{ok: boolean, field: string, label: string}}
+   * @return {{ok: boolean, field: string, label: string, msg: string, reason: string}}
+   *         field  用于把对应行标红
+   *         msg    可直接展示给用户的原因
+   *         reason 'missing' 缺必填项 / 'phone' 手机号格式错，供调用方选标题
    */
   validateAddress() {
     const address = this.data.address || {}
@@ -323,11 +361,15 @@ Page({
       const value = String(raw == null ? '' : raw).trim()
 
       if (!value) {
-        return { ok: false, field: key, label }
+        return { ok: false, field: key, label, msg: ADDRESS_INCOMPLETE_MSG, reason: 'missing' }
       }
     }
 
-    return { ok: true, field: '', label: '' }
+    if (!isValidPhone(address.phone)) {
+      return { ok: false, field: 'phone', label: '手机号', msg: PHONE_INVALID_MSG, reason: 'phone' }
+    }
+
+    return { ok: true, field: '', label: '', msg: '', reason: '' }
   },
 
   /** 提交订单 */
@@ -341,17 +383,18 @@ Page({
       return
     }
 
-    // ---- 地址校验 ----
+    // ---- 地址校验（必填 + 手机号格式）----
     const check = this.validateAddress()
     if (!check.ok) {
-      console.warn('[FreshBuy] 收货地址不完整，缺少字段:', check.label)
+      console.warn('[FreshBuy] 收货地址校验未通过:', check.label, check.msg)
       this.setData({ errorField: check.field })
-      // 提示文案较长，toast 会截断，这里用 showModal 保证完整可读
+      // 提示文案较长，toast 会截断，这里用 showModal 保证完整可读。
+      // 标题按失败原因区分，让用户一眼看出是「没填全」还是「填错了」
       wx.showModal({
-        title: '收货地址不完整',
-        content: ADDRESS_INCOMPLETE_MSG,
+        title: check.reason === 'phone' ? '手机号格式不正确' : '收货地址不完整',
+        content: check.msg,
         showCancel: false,
-        confirmText: '去填写'
+        confirmText: '去修改'
       })
       return
     }
@@ -388,6 +431,16 @@ Page({
         // 订单已落库，上锁。complete 会把 submitting 复位，只靠它挡不住
         // 「跳转前连点第二次」
         this.submitted = true
+
+        // 把刚提交的地址写回 globalData：createOrder 已在云端更新了 users.address，
+        // 但内存里的 userInfo 还是旧值。而 prefillAddress 优先读 globalData，
+        // 不同步的话，用户跳走再回到本页会预填出**上一次**的地址，与刚存进去的不一致。
+        // userInfo 为空时跳过 —— 那种情况下 prefillAddress 本来就会走 login 回退分支
+        // 从数据库重新取，拿到的是刚更新过的地址。
+        const app = getApp()
+        if (app.globalData.userInfo) {
+          app.globalData.userInfo = { ...app.globalData.userInfo, address }
+        }
 
         // 下单成功后清空已下单的条目（removeCart 的批量模式正是为此设计）
         this.clearOrderedCart(this.data.carts.map((item) => item._id).filter(Boolean))
@@ -450,4 +503,4 @@ Page({
       }
     })
   }
-})
+}))

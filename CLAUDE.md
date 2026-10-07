@@ -24,8 +24,10 @@
 - `cloudfunctions/`：云函数目录（双端共享逻辑）
     - `login/`：登录鉴权
     - `getProducts/`：获取商品列表
-    - `createOrder/`：创建订单
-    - `updateOrderStatus/`：更新订单状态
+    - `createOrder/`：创建订单（同时回写 `users.address`）
+    - `shipOrder/`：商家拍照发货（1/2 → 2）
+    - `confirmShipment/`：买家确认/驳回发货照片（2 → 3，驳回停留 2）
+    - `updateOrderStatus/`：更新订单状态（**已废弃，无调用方，待删除**）
 
 ## 架构约定
 - **分包隔离**：用户端页面放在 `sub-buyer`，商家端页面放在 `sub-seller`，互不干扰，支持并行开发。
@@ -44,12 +46,19 @@
 
 5 个集合就像 FreshBuy 小程序的 5 个「仓库」，各自存放不同种类的数据，分工非常明确。它们组合起来完成一个完整的购物流程：用户（users）通过分类货架（categories）快速找到想买的类别，从商品仓库（products）中挑选商品，放进购物车（cart），结算后生成订单记录（orders）。
 
-- **users（用户档案）**：存放所有使用小程序的人的档案。关键字段：`_id`, `openid`, `role` ('buyer'/'seller'), `phone`, `avatar`, `address` (Object, 最近一次使用的收货地址，供下单页预填)；规划扩展字段（当前代码尚未实现，勿在逻辑中假设其存在）：`nickname` 微信昵称, `balance` 账户余额。首次登录由 login 云函数自动建档，默认角色为 buyer。
-- **地址快照原则**：下单时必须把地址内容复制进 `orders.address`，**不得**在订单里只存 users 的引用或 `_id`。否则用户事后修改收货地址，历史订单的地址会跟着变。
+- **users（用户档案）**：存放所有使用小程序的人的档案。关键字段：`_id`, `openid`, `role` ('buyer'/'seller'), `phone`, `avatar`, `address` (Object, **用户默认收货地址**，供下单页预填；结构见下)；规划扩展字段（当前代码尚未实现，勿在逻辑中假设其存在）：`nickname` 微信昵称, `balance` 账户余额。首次登录由 login 云函数自动建档，默认角色为 buyer。
+  - `address` 结构固定为 `{ name, phone, province, city, district, detail, postalCode }`，前六项依次为收货人、联系号码、省、市、区、详细地址；`postalCode` 允许为空串（`wx.chooseAddress` 本就可能返回空串）。存的是**用户默认地址**，下单时由 `createOrder` 回写覆盖。
+  - 该结构与订单里的 `address` 对象**同源同构**，都由 `createOrder` 内的 `normalizeAddress()` 产出（见「收货地址约定」）。
+  - 只允许用户改自己的记录：`createOrder` 用 `getWXContext()` 的可信 OPENID 解析出 `users._id` 后才 `doc(_id).update()`，归属不取自前端入参（见「越权校验约定」）。
+- **地址快照原则**：下单时必须把地址内容复制进订单（`orders.address` 对象 + `receiverXxx` 平铺字段，两者都写，见「orders」），**不得**在订单里只存 users 的引用或 `_id`。否则用户事后修改收货地址，历史订单的地址会跟着变。
 - **categories（分类货架）**：存放商品的分类信息，比如「新鲜水果」「肉禽蛋品」「粮油调味」。有了它，用户就能在首页快速找到想要购买的类别。关键字段：`key` (与 `products.category` 对应的英文标识), `name` (中文名), `sort` (Number, 升序排列), `icon` (可选, 云存储 fileID), `enabled` (Boolean, 是否启用)。
 - **products（商品仓库）**：存放所有售卖的生鲜信息，比如西红柿、牛肉卷的名称、价格、图片和库存。关键字段：`name`, `price` (Number), `stock` (Number), `category` (对应 `categories.key`), `images` (Array), `status` (1 上架 / 0 下架), `createTime`。
 - **cart（购物车）**：存放用户还没下单、准备购买的商品信息，比如加了 1 斤排骨和 2 个苹果。关键字段：`userId`, `_openid` (云函数建档时必须显式写入，供「仅创建者可读写」权限比对), `productId`, `count`。
-- **orders（订单记录）**：存放用户的历史订单和当前订单，记录他买了什么、花了多少钱、订单现在是什么状态。关键字段：`orderNo`, `userId` (openid), `items` (Array), `totalPrice`, `status` (1:待发货, 2:待确认发货, 3:配送中, 4:已完成, 5:售后中, 6:已关闭；**无支付环节，0 已废弃**), `address` (Object, 下单时的收货地址快照), `shipPhotos` (Array, 商家发货照片 fileID, 固定 3 张), `shipPhotoHistory` (Array, 归档的历史发货轮次，每项结构 `{photos[], archivedAt}`), `shipRejectReason` (String, 买家驳回原因), `return` (Object, 售后子对象: photos[] / applyReason (String, 买家填写的退货申请文字原因) / aiResult{} / liable / resolution / refundAt), `reshipCount` (Number, 重发次数), `createTime`, `updateTime`。
+- **orders（订单记录）**：存放用户的历史订单和当前订单，记录他买了什么、花了多少钱、订单现在是什么状态。关键字段：`orderNo`, `buyerId` (String, **买家归属键 = `users._id`，买家侧查询一律按它过滤**；见「越权校验约定」), `userId` (openid, 下单时的微信身份；**会随登录在账号之间转移，不得用作归属过滤条件**), `items` (Array), `totalPrice`, `status` (1:待发货, 2:待确认发货, 3:配送中, 4:已完成, 5:售后中, 6:已关闭；**无支付环节，0 已废弃**), `address` (Object, 下单时的收货地址快照，**兼容原有订单详情页读取逻辑**), `receiverName` / `receiverPhone` / `receiverProvince` / `receiverCity` / `receiverDistrict` / `receiverDetail` (String, 收货信息快照的**平铺形态**), `shipPhotos` (Array, 商家发货照片 fileID, 固定 3 张), `shipPhotoHistory` (Array, 归档的历史发货轮次，每项结构 `{photos[], archivedAt}`), `shipRejectReason` (String, 买家驳回原因；买家确认后或商家重拍后由云函数清空为空串，不留失效的驳回理由), `shipTime` (Date, 最近一次商家提交发货照片的时间), `shipRejectAt` (Date, 最近一次买家驳回的时间), `shipConfirmTime` (Date, 买家确认发货照片的时间), `return` (Object, 售后子对象: photos[] / applyReason (String, 买家填写的退货申请文字原因) / aiResult{} / liable / resolution / refundAt), `reshipCount` (Number, 重发次数), `createTime`, `updateTime`。
+  - **订单同时保留两套地址存储**，内容同源（都来自 `createOrder` 内 `normalizeAddress()` 的结果）、互不共享引用：
+    - **平铺字段**：`receiverName`、`receiverPhone`、`receiverProvince`、`receiverCity`、`receiverDistrict`、`receiverDetail`。
+    - **`address` 对象**：结构同 `users.address`，保留是为了兼容原有订单详情页的读取逻辑（`order-detail.js` 的 `formatAddressText` 及库中历史订单都按 `order.address.province/city/district/detail` 读，去掉它历史订单的地址展示会变空）。
+    - 同源冗余是为了不破坏既有读方；**后续新增读方请优先用平铺字段 `receiverXxx`**。
 
 #### categories 使用说明
 - **关联方式**：`categories.key` 是业务主键，`products.category` 存的就是这个值（如 `vegetable`）。不使用自动生成的 `_id` 做关联，因为 `_id` 不可读且无法在代码里硬编码。
@@ -81,11 +90,18 @@
 | 5 | 售后中 | `applyReturn` 且系统判定为商家责任 | A |
 | 6 | 已关闭 | `resolveReturn` 执行退款后终态 | A |
 
+- **驳回环（2 → 2）与它的入口（易漏，勿删）**：买家驳回后订单**停留在 2**，商家重拍。`shipOrder` 因此接受两种入参状态：`1`（首次发货）与 `2`（重拍）。这一环成立需要**三处同时成立**，缺一处就是死路：
+  1. `shipOrder` 的 `SHIPPABLE_STATUS = [1, 2]` 含 2；
+  2. `ship.js` 的状态兜底放行 2；
+  3. `order-manage.js` 的 `canShip` 对「`status === 2` **且有 `shipRejectReason`**」也为 true，并据此把按钮文案换成「重新拍照」。
+  - ⚠️ 第 3 条**只认「有 `shipRejectReason` 的 status=2」**，不是所有 status=2 —— 绝大多数 status=2 是正等买家确认的订单，给它们挂「重新拍照」会诱导商家重复发货，凭空多出一轮历史照片。
+  - 驳回不清 `shipPhotos`：`shipOrder` 重拍时会把这一轮归档进 `shipPhotoHistory`，双方都还能回看，故驳回不必另存副本。
 - **status = 0 已废弃，永不写入**。现有代码中 `createOrder` 写的 `status: 0` 必须改为 `1`，`order-manage.js` 的「待支付」tab 必须删除（详见「支付环节移除的改造点」）。
 - **禁止前端直接改 status**：所有状态变更必须经云函数，云函数内校验调用者身份与当前状态是否允许流转。
-- `updateOrderStatus` 在新状态机下由上表函数取代，标记 deprecated，不再新增调用。
-  - ⚠️ **该函数当前已失效**：状态机重新编号后 `ORDER_STATUS.FINISHED` 由 2 变为 4，但其内部白名单仍是 `ALLOWED_STATUS = [1, 2]`，导致商家端「发货」按钮点击后返回「目标状态不合法」。**这是已知问题，属预期行为，不要排查。**
-  - 处理方式：由同伴 B 在实现 `shipOrder`（拍照发货）时，把 `order-manage.js` 中调用 `updateOrderStatus` 的 `submitShip` 整体替换掉，替换后按钮恢复。不要为了让旧按钮可用而去修改 `ALLOWED_STATUS`。
+- `updateOrderStatus` 已由 `shipOrder` / `confirmShipment` 取代，**已废弃，全仓库无任何调用方**，只待删除（连同 `cloudfunctions/updateOrderStatus/` 整个目录）。
+  - **历史上那个「目标状态不合法」的 bug 已修复（2026-10）**，修复方式值得记住：根因不是白名单本身，而是前端传的目标状态就错了 —— `submitShip` 传的是 `ORDER_STATUS.FINISHED`（4 已完成），既跳过拍照环、又越过买家确认，然后被 `ALLOWED_STATUS = [1, 2]` 挡下。
+  - 正确的修法是按状态机新增 `shipOrder`（1/2 → 2，需 3 张照片），再把 `order-manage.js` 的 `submitShip` 整体删除、`onShip` 改为跳转 `ship` 页。
+  - ⚠️ **`ALLOWED_STATUS` 至今仍是 `[1, 2]`，不要为了「让发货按钮可用」去放宽它** —— 那个按钮已不调用本函数。放宽它只会让「发货」一键把订单推到「已完成」，绕过拍照与买家确认。
 
 ### 支付环节移除的改造点（三处必须同时改，缺一不可）
 1. `cloudfunctions/createOrder/index.js`：`status: 0` → `status: 1`，并更新同行注释。
@@ -133,18 +149,28 @@
 
 ### 收货地址约定（已拍板：微信地址预填 + 可手动修改）
 - 录入方式：默认调 `wx.chooseAddress` 拉取微信地址簿预填，**允许用户手动修改任意字段**。用户拒绝授权时降级为全手动填写，不得阻断下单流程。
-- `orders.address` 字段结构固定为：
+- 地址对象（`users.address` 与 `orders.address` 共用同一结构）固定为：
   ```
   { name, phone, province, city, district, detail, postalCode }
   ```
-  其中 `detail` 为街道门牌等详细地址。商家端展示时拼接为 `province + city + district + detail`。
-- **必须是快照**：下单时把地址内容完整复制进 `orders.address`，不得只存 users 的引用或 `_id`（见「数据库规范 → 地址快照原则」）。
+  其中 `detail` 为街道门牌等详细地址；`postalCode` 可为空串。商家端展示时拼接为 `province + city + district + detail`。
+- 订单除该对象外，**还平铺一份** `receiverName` / `receiverPhone` / `receiverProvince` / `receiverCity` / `receiverDistrict` / `receiverDetail`（见「数据库规范 → orders」）。
+- **必须是快照**：下单时把地址内容完整复制进订单（`orders.address` 对象 + `receiverXxx` 平铺字段，两者都写），不得只存 users 的引用或 `_id`（见「数据库规范 → 地址快照原则」）。
+- **下单同时回写 `users.address`**：`createOrder` 一次做完两件事 ——
+  1. 把本次填写的地址存入 `users.address`，作为该账号的**默认地址**，供下次进下单页预填；
+  2. 把**同一份**地址快照存入订单（对象 + 平铺两套字段）。
+
+  因此**后续用户修改默认地址，历史订单的收货地址不会跟着变化** —— 订单存的是下单那一刻的副本，不是对 `users.address` 的引用。这正是「地址快照原则」要保证的效果。
+  - 回写失败**不阻断下单**：它只是「记住上次地址」的便利功能，独立 `try/catch`，失败只记日志，订单照常创建。
+- 手机号/联系号码做**简单格式校验**：手机号 `1[3-9]` 开头的 11 位，或座机 `0xxx(x)-xxxxxxx`（`-` 可有可无）；校验前先剥掉空格与 `+86` 前缀。前端（`order-confirm.js`）与云函数（`createOrder`）各存一份同样的规则，**改一处必须同步改另一处**，否则会出现「前端放行、云端报错」。
 - `wx.chooseAddress` 返回的 `postalCode` 可能为空串，写入时按空串处理即可，不要因缺失而报错。
 
 ### 发货照片约定（已拍板：开发期允许相册）
 - **上线要求**：`ship` 页必须用 `wx.chooseMedia` 且 `sourceType: ['camera']`，强制拍照，`count: 3`，不足 3 张禁用提交按钮。
 - **开发期降级**：微信开发者工具模拟器**调不起相机**，照此实现会导致同伴 B 写完立刻无法自测。因此开发期用 `sourceType: ['camera', 'album']`，并在代码中加显式 TODO 标记。
-- ⚠️ **上线前必须改回 `['camera']`**，这是已知技术债，负责人在验收时检查此项。
+- ⚠️ **上线前必须改回 `['camera']`**：待改位置是 `sub-seller/pages/ship/ship.js` 的 `onChoosePhoto()`（搜 `TODO(上线前必改)`），这是已知技术债，负责人在验收时检查此项。
+- `shipOrder` 云函数内只校验「3 张、非空」，**不校验是否 `cloud://`** —— 开发期允许网络占位图，上线前随商品图一并换成云存储 fileID。
+- 归档规则（改 `shipOrder` 或 `order-detail.js` 时必须一起看）：覆盖 `shipPhotos` 前把旧一轮 push 进 `shipPhotoHistory`，**且仅当旧一轮真的存在**。首次发货时 `shipPhotos` 为空，若照样 push 一条空记录，买家端按**原始数组下标**算的轮次编号会整体前移（`order-detail.js` 的 `buildShipHistory` 按原始下标编号、只对「画不画」做过滤）。
 - 退货照片（`return-apply` 页）同理：开发期允许相册，上线前评估是否需要强制相机。
 - 照片统一 `wx.cloud.uploadFile` 传云存储，数据库只存 `fileID`（符合「图片处理」规范）。展示时用 `wx.cloud.getTempFileURL` 换临时链接。
 
@@ -171,10 +197,24 @@
 2. **售后无时间窗**：已完成订单可在任意时间发起售后，`applyReturn` 不校验时限。一期不做限制。
 3. **AI 判定为终局且无申诉入口**：生鲜损坏责任认定本身是行业难题，模型准确率有限，误判无法纠正。一期 mock 规则更是简化实现。若二期接入真 AI，建议同步增加买家申诉 + 管理员仲裁通道。
 4. **支付环节不存在**：下单直接进入待发货，无真实资金流转，`totalPrice` 仅为记录值。
-5. **开发期技术债**（上线前必须处理，见上文各条 ⚠️ 标记）：发货/退货照片允许相册、商品图用网络占位 URL、启动页手动身份按钮、`updateOrderStatus` 已废弃未删除。
+5. **开发期技术债**（上线前必须处理，见上文各条 ⚠️ 标记）：发货/退货照片允许相册（`ship.js` 的 `sourceType` 仍含 `'album'`，带显式 TODO）、商品图用网络占位 URL、启动页手动身份按钮、`updateOrderStatus` 已废弃未删除。
+6. **商家侧与购物车仍有同类归属串号（买家订单已修，这两处未修）**：订单的**买家**归属已改挂 `users._id`（见「越权校验约定」），但——
+   - 商家侧 `sellerId`（`getSellerOrders` 的过滤、`createProduct` 与 `seedProducts` 写入的 `products.sellerId`、以及 `sub-seller/pages/dashboard/dashboard.js` 用内存 `globalData.openid` 的前端直查）；
+   - 购物车 `cart.userId`（`addToCart` / `removeCart` / `updateCartCount`，以及 `sub-buyer/pages/cart/cart.js`、`order-confirm.js` 里用内存 `globalData.openid` 的前端直查）
+
+   这两处仍按 openid 归属，**同一微信身份下切换账号会串号**（换商家账号会看到上一家的订单，换买家账号会看到上一账号的购物车）。演示时用两个微信号可规避。改造方法与买家订单一致：先 `OPENID → users._id`，再按 `_id` 过滤，并迁移存量数据。
 
 ### 越权校验约定
-- 买家侧云函数（`confirmShipment` / `confirmReceipt` / `applyReturn` / `resolveReturn`）必须校验订单 `userId === OPENID`。
+- **归属键一律用 `users._id`，禁止用 openid**（订单的买家归属字段是 `orders.buyerId`，**不是** `userId`）。
+  **为什么**：账号密码登录上线后（`loginByPwd` / `registerByPwd` 的 `bindOpenid` 会把 openid 摘给最后登录的账号），**openid 会在账号之间转移**，而一个微信身份只有一个 openid。拿它当归属键，同一台设备换个账号登录就能看到上一个账号的数据 —— 曾实际出现「A 下单、B 登录后看到 A 的订单」，且**清缓存无效**（不是前端缓存问题，是归属键选错）。
+  openid 只用于「把请求定位到当前账号」这一步：`users.where({ openid: OPENID }).limit(1)` → 取 `_id` → 再用 `_id` 过滤。
+- 买家侧云函数必须校验订单归属与调用者账号一致，口径为 **`order.buyerId === 账号._id`**（下文旧文写的 `userId === OPENID` 是改造前的口径，已过时，不要照着写）。
+- 适用上一条的买家侧函数：`getMyOrders`、`confirmShipment`（已实现），以及后续要实现的 `confirmReceipt` / `applyReturn` / `resolveReturn`。
+- **商家侧归属校验有「严格 vs 兼容」的分裂，改动时务必两边一起想**（详见「订单状态机」上方与各函数注释）：
+  - `getSellerOrders` **列表模式**对老订单（`sellerId` 为空或字段缺失）宽松 —— 为了不让它们从商家端彻底消失。
+  - `getSellerOrders` **单条模式**与 `shipOrder` 对同一批老订单**严格拒绝** —— 放行等于任何商家都能给别人的单发货，是横向越权。
+  - `order-manage.js` 的 `canShip` 配套要求 `sellerId` 非空，老订单不显示「发货」按钮。
+  - 表现：老订单**看得见、发不了货**，是刻意取舍。彻底解决需给老订单做数据迁移补归属（`seedProducts` 的 `bindAllSellerId` 只能修**商品**，修不了已产生的订单）。
 - 商家侧云函数（`createProduct` / `updateProduct` / `shipOrder`）必须在云函数内查 `users` 集合确认 `role === 'seller'`，**不得信任前端传入的 role**（可被伪造）。
 - 商家端订单列表改为 `getSellerOrders` 云函数返回，替代现有前端直查全量订单的写法（当前任何买家都能读到所有订单，属安全缺陷）。
 

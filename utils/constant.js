@@ -50,6 +50,9 @@ const ORDER_STATUS_THEME = {
   6: 'muted'
 }
 
+/** 登录页路径 */
+const LOGIN_PATH = '/pages/login/login'
+
 /** 双端首页路径，供身份路由跳转使用 */
 const HOME_PATH = {
   buyer: '/sub-buyer/pages/home/home',
@@ -62,5 +65,6 @@ module.exports = {
   ORDER_STATUS,
   ORDER_STATUS_TEXT,
   ORDER_STATUS_THEME,
+  LOGIN_PATH,
   HOME_PATH
 }

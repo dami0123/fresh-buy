@@ -1,6 +1,12 @@
-/* sub-seller/pages/product-manage/product-manage.wxss */
+/* sub-seller/pages/product-manage/product-manage.wxss
+ *
+ * 本页是底部 tab 的「商品管理」页，也是商家端首页商品卡片点进来的落点
+ * （dashboard 的 onProductTap → 本页）。 */
 .page {
-  padding: 24rpx 24rpx 160rpx;
+  /* 底部留白 260rpx：要给两样固定定位的东西让位 ——
+     底部 tab 条（100rpx）+「新增商品」悬浮按钮（bottom 160rpx，高 100rpx，
+     顶边距屏幕底部 260rpx）。少了它，最后一张商品卡会被悬浮按钮盖住。 */
+  padding: 24rpx 24rpx 260rpx;
 }
 
 .product-item {
@@ -85,7 +91,9 @@
 .fab {
   position: fixed;
   right: 40rpx;
-  bottom: 80rpx;
+  /* 抬到底部 tab 条（高 100rpx）之上，留 60rpx 间隙；
+     原来写 80rpx，接上底部导航后会被导航条盖住一半。 */
+  bottom: 160rpx;
   width: 100rpx;
   height: 100rpx;
   line-height: 96rpx;

@@ -1,0 +1,85 @@
+/* sub-seller/pages/seller-center/seller-center.wxss —— 商家端个人中心
+ *
+ * 取值与 sub-buyer/pages/profile/profile.wxss **逐条对齐**（账号卡片、圆形头像
+ * 120rpx、入口行 28rpx 内边距、箭头色 #ccc、危险文案 #e64340），
+ * 需求要求两端个人中心风格统一。改这里的数值时看一眼买家端那份。
+ *
+ * @import 商家端共享样式：本页用到 .card / .card-title / .status / .status-done /
+ * .hint。.page 由共享样式给（0 24rpx 40rpx），与买家端个人中心取同一个值。
+ *
+ * ⚠️ .entry* 这一组**没有**放进 styles/common.wxss，而是本页自带一份：
+ *    共享样式是所有商家页面都会展开的，只有个人中心用得到的类放进去，
+ *    会让每个页面的样式表都白白多几条。目前只有本页用，就留在本页。 */
+@import "../../styles/common.wxss";
+
+/* ==================== 账号信息 ==================== */
+.profile-head {
+  display: flex;
+  align-items: center;
+  padding: 40rpx 24rpx;
+}
+
+.avatar {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 50%;
+  background: #f2f2f2;
+  font-size: 56rpx;
+  line-height: 120rpx;
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.profile-info {
+  flex: 1;
+  /* 账号名过长时截断而不是换行 —— 换行会把账号卡片撑高，与买家端那份不一致 */
+  margin-left: 24rpx;
+  overflow: hidden;
+}
+
+.profile-name {
+  font-size: 32rpx;
+  font-weight: 600;
+  color: #333;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.profile-phone {
+  margin-top: 8rpx;
+  font-size: 26rpx;
+  color: #999;
+}
+
+/* ==================== 功能入口 ==================== */
+.entry {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 28rpx 0;
+  border-bottom: 2rpx solid #f7f7f7;
+  font-size: 28rpx;
+  color: #333;
+}
+
+/* 最后一行不画分隔线 */
+.entry-last {
+  border-bottom: none;
+}
+
+.entry-arrow {
+  color: #ccc;
+  font-size: 36rpx;
+  line-height: 1;
+}
+
+.entry-note {
+  font-size: 24rpx;
+  color: #999;
+}
+
+/* 危险操作（退出登录）：与全局的错误红保持一致 */
+.entry-danger {
+  color: #e64340;
+}

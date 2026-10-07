@@ -3,9 +3,13 @@
 // 一切写操作（加购、下单）必须经由云函数。
 const { formatPrice, calcTotal } = require('../../../utils/format')
 
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { ROLE } = require('../../../utils/constant')
+const { guardPage } = require('../../../utils/auth')
+
 const db = wx.cloud.database()
 
-Page({
+Page(guardPage(ROLE.BUYER, {
   data: {
     productId: '',
     product: null,
@@ -134,4 +138,4 @@ Page({
       }
     })
   }
-})
+}))

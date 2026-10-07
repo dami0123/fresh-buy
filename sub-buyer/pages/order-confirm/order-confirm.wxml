@@ -34,7 +34,8 @@
 
       <view class="form-row {{errorField === 'phone' ? 'is-error' : ''}}">
         <text class="form-label">手机号</text>
-        <!-- 不用 type="number"：粘贴进来的地址里座机号可能带 '-'，数字键盘会吃掉它 -->
+        <!-- 不用 type="number"：粘贴进来的地址里座机号可能带 '-'，数字键盘会吃掉它。
+             提交时会做格式校验（手机号 1[3-9]xxxxxxxxx，或座机 0xxx-xxxxxxx） -->
         <input
           class="form-input"
           value="{{address.phone}}"

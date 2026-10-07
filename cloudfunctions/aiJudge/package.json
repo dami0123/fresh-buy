@@ -1,0 +1,10 @@
+{
+  "name": "aiJudge",
+  "version": "1.0.0",
+  "description": "FreshBuy 生鲜损坏责任判定云函数（调 DashScope 通义千问多模态模型做发货图组 vs 退货图对比判责）",
+  "main": "index.js",
+  "dependencies": {
+    "axios": "^1.7.0",
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -3,9 +3,13 @@
 // 增删改（加购 / 改数量 / 删除）必须在补充云函数后接入，禁止在前端直接调用数据库写方法。
 const { formatPrice, calcTotal } = require('../../../utils/format')
 
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { ROLE } = require('../../../utils/constant')
+const { guardPage } = require('../../../utils/auth')
+
 const db = wx.cloud.database()
 
-Page({
+Page(guardPage(ROLE.BUYER, {
   data: {
     carts: [],       // 购物车条目（含商品快照信息）
     totalCount: 0,
@@ -126,4 +130,4 @@ Page({
       fail: () => wx.redirectTo({ url: '/sub-buyer/pages/home/home' })
     })
   }
-})
+}))

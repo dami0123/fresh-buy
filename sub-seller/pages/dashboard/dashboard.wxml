@@ -1,30 +1,43 @@
-<!-- sub-seller/pages/dashboard/dashboard.wxml -->
+<!-- sub-seller/pages/dashboard/dashboard.wxml —— 商家端首页：本店商品网格
+     卡片结构与样式与买家端 sub-buyer/pages/home/home.wxml 对齐：
+     商品图 + 名称 + 售价 + 库存，两列网格。 -->
 <view class="page">
 
-  <view class="loading" wx:if="{{loading}}">加载中…</view>
-  <view class="empty" wx:if="{{error}}">{{error}}</view>
+  <!-- ==================== 商品网格 ==================== -->
+  <view class="product-grid">
+    <view
+      wx:for="{{products}}"
+      wx:key="_id"
+      class="product-card"
+      data-id="{{item._id}}"
+      bindtap="onProductTap"
+    >
+      <image class="product-cover" src="{{item.cover}}" mode="aspectFill" lazy-load />
 
-  <!-- 核心指标 -->
-  <view class="stat-grid">
-    <view class="stat-card">
-      <view class="stat-value">{{stats.productTotal}}</view>
-      <view class="stat-label">商品总数</view>
-    </view>
-    <view class="stat-card">
-      <view class="stat-value">{{stats.orderTotal}}</view>
-      <view class="stat-label">订单总数</view>
-    </view>
-    <view class="stat-card">
-      <view class="stat-value warn">{{stats.pendingShipTotal}}</view>
-      <view class="stat-label">待发货</view>
-    </view>
-    <view class="stat-card">
-      <view class="stat-value primary">{{stats.finishedTotal}}</view>
-      <view class="stat-label">已完成</view>
+      <!-- 已下架角标：买家端没有这一块（买家根本看不到下架商品），
+           商家需要一眼区分 —— 否则下架商品和上架商品在网格里长得完全一样，
+           只能点进去才发现。只在 status !== 1 时出现。 -->
+      <text class="product-off" wx:if="{{!item.onSale}}">已下架</text>
+
+      <view class="product-name">{{item.name}}</view>
+      <view class="product-bottom">
+        <text class="price">¥{{item.priceText}}</text>
+        <text class="stock">库存 {{item.stock}}</text>
+      </view>
     </view>
   </view>
 
-  <!-- 快捷入口 -->
+  <!-- ==================== 状态提示 ==================== -->
+  <view class="empty" wx:if="{{!loading && products.length === 0}}">
+    {{error || '暂无商品'}}
+  </view>
+  <view class="loading" wx:if="{{loading}}">加载中…</view>
+  <view class="loading" wx:elif="{{!hasMore && products.length > 0}}">没有更多了</view>
+
+  <!-- ==================== 快捷入口 ====================
+       底部 tab 已能到这两个页面，这里刻意保留一份：
+       需求要求「保留原有入口，不要删除原有功能逻辑」，且大屏上 tab 不如
+       列表入口显眼。文案与 tab 保持一致，避免两处叫法不同。 -->
   <view class="card menu">
     <view class="menu-item" data-url="/sub-seller/pages/product-manage/product-manage" bindtap="onNavTap">
       <text>商品管理</text>
@@ -36,6 +49,13 @@
     </view>
   </view>
 
-  <button class="btn btn-plain" bindtap="onLogout">切换身份</button>
+  <!-- 切换身份：商家端唯一的登出入口，原来的按钮原样保留。
+       外面套一层 view 给间距，避免与 common.wxss 里 .btn-block 的 margin: 0 抢优先级。 -->
+  <view class="logout-wrap">
+    <button class="btn btn-plain btn-block" bindtap="onLogout">切换身份</button>
+  </view>
+
+  <!-- 底部导航（自定义组件，见 sub-seller/components/bottom-nav） -->
+  <bottom-nav current="home" />
 
 </view>

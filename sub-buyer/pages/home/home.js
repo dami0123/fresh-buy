@@ -2,9 +2,13 @@
 // 读操作走 getProducts 云函数（分页由云函数内的 skip/limit 完成）
 const { formatPrice } = require('../../../utils/format')
 
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { ROLE } = require('../../../utils/constant')
+const { guardPage } = require('../../../utils/auth')
+
 const PAGE_SIZE = 10
 
-Page({
+Page(guardPage(ROLE.BUYER, {
   data: {
     categories: [],       // 分类列表（空壳阶段为静态占位）
     activeCategory: '',   // 当前选中分类，'' 表示全部
@@ -112,4 +116,4 @@ Page({
   onCartTap() {
     wx.navigateTo({ url: '/sub-buyer/pages/cart/cart' })
   }
-})
+}))

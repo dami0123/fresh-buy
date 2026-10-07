@@ -1,0 +1,9 @@
+{
+  "name": "confirmShipment",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家确认/驳回发货照片（订单 2 → 3，驳回则停留在 2）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

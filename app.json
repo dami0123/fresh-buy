@@ -25,9 +25,11 @@
         "pages/dashboard/dashboard",
         "pages/product-manage/product-manage",
         "pages/order-manage/order-manage",
+        "pages/order-detail/order-detail",
         "pages/product-edit/product-edit",
         "pages/ship/ship",
-        "pages/return-handle/return-handle"
+        "pages/return-handle/return-handle",
+        "pages/seller-center/seller-center"
       ]
     }
   ],
