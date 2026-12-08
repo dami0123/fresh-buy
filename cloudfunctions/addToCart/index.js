@@ -7,6 +7,7 @@ const cloud = require('wx-server-sdk')
 cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 
 const db = cloud.database()
+const _ = db.command
 
 // 单次加购上限，防止误操作与恶意刷量
 const MAX_COUNT = 99
@@ -15,6 +16,7 @@ const CART_COLLECTION = 'cart'
 // 集合对象必须在模块顶层声明后再使用，否则会在运行期抛 ReferenceError
 const products = db.collection('products')
 const carts = db.collection(CART_COLLECTION)
+const users = db.collection('users')
 
 // 云数据库不支持「写入时自动建表」，集合不存在时写入会直接抛错。
 // 开发期很容易踩这个坑（报错信息也不够直白），这里主动兜底建一次。
@@ -54,6 +56,23 @@ exports.main = async (event) => {
     // 先确保集合存在，否则后面的写入会以「集合不存在」失败
     await ensureCartCollection()
 
+    /*
+      ---- 归属键：users._id，不是 openid ----
+
+      openid 会被账号密码登录的 bindOpenid 在账号之间转移（一个微信身份只有一个 openid），
+      拿它当归属键，同一台设备换个账号登录就会看到上一个账号的购物车
+      —— 与订单侧修掉的是同一类串号问题（CLAUDE.md「越权校验约定」）。
+
+      这里只把 openid 用于「定位当前登录的是哪个账号」。
+      历史购物车行的 userId 存的还是 openid，所以下面查询与迁移都兼容两种取值。
+    */
+    const accountRes = await users.where({ openid: OPENID }).limit(1).get()
+    const account = accountRes.data[0]
+    if (!account) {
+      return { code: -1, msg: '账号信息缺失，请重新登录后再加购' }
+    }
+    const ownerId = account._id
+
     // ---- 以数据库中的商品为准，不信任前端传入的任何价格字段 ----
     const productRes = await products.doc(productId).get().catch(() => null)
     if (!productRes || !productRes.data) {
@@ -73,7 +92,12 @@ exports.main = async (event) => {
     }
 
     // ---- 同一商品已在购物车中则累加数量，避免出现重复条目 ----
-    const existRes = await carts.where({ userId: OPENID, productId }).limit(1).get()
+    // 两种归属值都查：新行是 users._id，历史行是 openid。
+    // 只查一种的后果是迁移前后各存一条同商品记录，购物车里出现两个相同商品。
+    const existRes = await carts.where(_.or([
+      { userId: ownerId, productId },
+      { userId: OPENID, productId }
+    ])).limit(1).get()
     const exist = existRes.data[0]
     const currentCount = exist ? Number(exist.count) || 0 : 0
     const nextCount = currentCount + count
@@ -101,14 +125,15 @@ return { code: -1, msg }
 
     if (exist) {
       await carts.doc(exist._id).update({
-        data: { ...snapshot, count: nextCount, updateTime: now }
+        // 顺手把历史行的归属迁移成 _id：下次读购物车就不必再靠兼容分支
+        data: { ...snapshot, userId: ownerId, count: nextCount, updateTime: now }
       })
       return { code: 0, msg: '已加入购物车', cartId: exist._id, count: nextCount }
     }
 
     const addRes = await carts.add({
       data: {
-        userId: OPENID,
+        userId: ownerId,
         _openid: OPENID, // 显式写入，供「仅创建者可读写」权限规则比对
         productId,
         ...snapshot,

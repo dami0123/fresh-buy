@@ -1,0 +1,66 @@
+/* sub-seller/components/bottom-nav/bottom-nav.wxss —— 商家端自定义底部导航
+ *
+ * 类名统一加 snav- 前缀（买家端那份是 bnav-）。组件样式默认隔离，
+ * 本来不会与页面样式撞名，加前缀是为了在 devtools 的样式面板里一眼看出
+ * 「这条规则来自哪个分包/哪一端」。
+ *
+ * 取值与 sub-buyer/components/bottom-nav/bottom-nav.wxss **逐条对齐**
+ * （高 100rpx、白底、上边框 #f2f2f2、选中 #07c160、图标 40rpx、文案 20rpx），
+ * 需求要求两端底部导航风格统一。改这里的数值时，看一眼买家端那份。
+ *
+ * 两边都是 4 个 tab，所以列宽压力一样：750rpx ÷ 4 = 187.5rpx/列，
+ * 最长文案「商品首页」4 个字 × 20rpx = 80rpx，放得下。
+ * 下面三处写法专门防「压扁 / 换行重叠」：
+ *   flex: 1 1 0   —— 四列严格等宽（flex:1 的等价宽高比在某些机型上会受
+ *                    内容宽度影响，写成 1 1 0 让基准宽度为 0，彻底均分）
+ *   min-width: 0  —— 允许收缩到内容以下，否则长文案会把某一列撑宽、挤走邻列
+ *   white-space: nowrap —— 文案绝不折行。折行会把图标顶上去，两行文字叠在
+ *                    相邻 tab 上，正是需求里点名要避免的现象
+ */
+/* 高度与 .snav 保持一致，把页面内容顶上去 */
+.snav-placeholder {
+  height: 100rpx;
+}
+
+.snav {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 100rpx;
+  /* 保留 calc(0px + …) 的写法：部分 Android WebView 解析不了裸 env()
+     （与 common.wxss 的 .bar 保持一致的写法） */
+  padding-bottom: calc(0px + env(safe-area-inset-bottom));
+  background: #fff;
+  border-top: 2rpx solid #f2f2f2;
+  display: flex;
+  /* 高于页面内的 .bar(10) 与 .fab，两者已通过 bottom 错开，不会重叠 */
+  z-index: 20;
+}
+
+.snav-item {
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  color: #999;
+}
+
+.snav-item.is-active {
+  color: #07c160;
+}
+
+.snav-icon {
+  font-size: 40rpx;
+  line-height: 1;
+}
+
+.snav-text {
+  margin-top: 6rpx;
+  font-size: 20rpx;
+  line-height: 1;
+  /* 不折行：折行会把这一列顶高、文字叠到相邻 tab 上 */
+  white-space: nowrap;
+}

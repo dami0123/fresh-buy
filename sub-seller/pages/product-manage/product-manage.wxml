@@ -1,32 +1,93 @@
-<!-- sub-seller/pages/product-manage/product-manage.wxml -->
+<!-- sub-seller/pages/product-manage/product-manage.wxml —— 商品管理 -->
 <view class="page">
 
-  <view class="product-item card" wx:for="{{products}}" wx:key="_id">
-    <image class="cover" src="{{item.cover}}" mode="aspectFill" lazy-load />
+  <!-- ==================== 搜索 + 批量 ==================== -->
+  <view class="search-bar">
+    <text class="search-icon">🔍</text>
+    <input
+      class="search-input"
+      value="{{keyword}}"
+      placeholder="搜索商品名称"
+      placeholder-class="search-placeholder"
+      confirm-type="search"
+      bindinput="onSearchInput"
+      bindconfirm="onSearchConfirm"
+    />
+    <text class="search-clear" wx:if="{{keyword}}" bindtap="onClearKeyword">✕</text>
+    <text class="batch-toggle {{batchMode ? 'active' : ''}}" bindtap="onToggleBatch">
+      {{batchMode ? '取消' : '批量'}}
+    </text>
+  </view>
 
-    <view class="main">
-      <view class="name">{{item.name}}</view>
-      <view class="meta">
-        <text class="price">¥{{item.priceText}}</text>
-        <text class="stock">库存 {{item.stock}}</text>
-        <text class="tag {{item.onSale ? 'tag-on' : 'tag-off'}}">{{item.onSale ? '已上架' : '已下架'}}</text>
+  <!-- ==================== 分类筛选 ==================== -->
+  <scroll-view class="chip-bar" scroll-x enable-flex>
+    <view
+      wx:for="{{categories}}"
+      wx:key="key"
+      class="chip {{activeCategory === item.key ? 'active' : ''}}"
+      data-key="{{item.key}}"
+      bindtap="onCategoryTap"
+    >{{item.name}}</view>
+  </scroll-view>
+
+  <!-- ==================== 商品列表 ==================== -->
+  <block wx:if="{{products.length > 0}}">
+    <view
+      class="product-item card"
+      wx:for="{{products}}"
+      wx:key="_id"
+      data-id="{{item._id}}"
+      bindtap="onProductTap"
+    >
+      <!-- 批量模式的勾选态：用纯 CSS 画，避免引入 checkbox 的默认样式 -->
+      <view class="check" wx:if="{{batchMode}}">
+        <view class="check-box {{item.selected ? 'checked' : ''}}">{{item.selected ? '✓' : ''}}</view>
       </view>
 
-      <view class="ops">
-        <view class="op" data-id="{{item._id}}" bindtap="onEditStock">改库存</view>
-        <view class="op primary" data-id="{{item._id}}" bindtap="onToggleSale">
-          {{item.onSale ? '下架' : '上架'}}
+      <image class="cover" src="{{item.cover}}" mode="aspectFill" lazy-load />
+
+      <view class="main">
+        <view class="name">{{item.name}}</view>
+        <view class="meta">
+          <text class="price">¥{{item.priceText}}</text>
+          <text class="stock">库存 {{item.stock}}</text>
+          <text class="tag {{item.onSale ? 'tag-on' : 'tag-off'}}">{{item.onSale ? '已上架' : '已下架'}}</text>
+        </view>
+
+        <!-- 批量模式下隐藏单个操作，避免误触 -->
+        <view class="ops" wx:if="{{!batchMode}}">
+          <view class="op" data-id="{{item._id}}" catchtap="onEdit">编辑</view>
+          <view class="op" data-id="{{item._id}}" catchtap="onEditStock">改库存</view>
+          <view class="op primary" data-id="{{item._id}}" catchtap="onToggleSale">
+            {{item.onSale ? '下架' : '上架'}}
+          </view>
+          <view class="op danger" data-id="{{item._id}}" catchtap="onRemove">删除</view>
         </view>
       </view>
     </view>
+
+    <view class="loading" wx:if="{{loading}}">加载中…</view>
+    <view class="loading" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
+
+  <view class="empty" wx:elif="{{loading}}">加载中…</view>
+  <view class="empty" wx:elif="{{error}}">{{error}}</view>
+  <view class="empty" wx:else>
+    <view class="empty-icon">🏷️</view>
+    <view>{{keyword || activeCategory ? '没有符合条件的商品' : '还没有商品，点右下角开始上新'}}</view>
   </view>
 
-  <!-- 状态提示 -->
-  <view class="empty" wx:if="{{!loading && products.length === 0}}">{{error || '暂无商品'}}</view>
-  <view class="loading" wx:if="{{loading}}">加载中…</view>
-  <view class="loading" wx:elif="{{!hasMore && products.length > 0}}">没有更多了</view>
+  <!-- ==================== 批量操作栏 ==================== -->
+  <view class="batch-bar" wx:if="{{batchMode}}">
+    <view class="batch-tip">已选 {{selectedIds.length}} 个</view>
+    <view class="batch-btn" data-status="1" bindtap="onBatchStatus">批量上架</view>
+    <view class="batch-btn" data-status="0" bindtap="onBatchStatus">批量下架</view>
+  </view>
 
   <!-- 新增入口 -->
-  <view class="fab" bindtap="onCreate">＋</view>
+  <view class="fab" wx:if="{{!batchMode}}" bindtap="onCreate">＋</view>
+
+  <!-- 底部导航（自定义组件，见 sub-seller/components/bottom-nav） -->
+  <bottom-nav current="product" />
 
 </view>

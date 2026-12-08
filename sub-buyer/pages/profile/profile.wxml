@@ -11,6 +11,30 @@
     <text class="status status-done" wx:if="{{roleText}}">{{roleText}}</text>
   </view>
 
+  <!-- ==================== 我的订单（快捷入口 + 角标） ==================== -->
+  <view class="card">
+    <view class="card-title">
+      <text>我的订单</text>
+      <text class="link" bindtap="onOrderEntryTap">全部订单 ›</text>
+    </view>
+
+    <view class="order-grid">
+      <view
+        class="order-cell"
+        wx:for="{{orderEntries}}"
+        wx:key="status"
+        data-status="{{item.status}}"
+        bindtap="onOrderStatusTap"
+      >
+        <view class="order-icon">
+          {{item.icon}}
+          <text class="order-badge" wx:if="{{item.count > 0}}">{{item.count > 99 ? '99+' : item.count}}</text>
+        </view>
+        <view class="order-label">{{item.label}}</view>
+      </view>
+    </view>
+  </view>
+
   <!-- ==================== 功能入口 ==================== -->
   <view class="card">
     <view class="card-title">我的</view>
@@ -39,7 +63,7 @@
     </view>
   </view>
 
-  <view class="hint">个人中心为本次新增的基础骨架，内部业务逻辑尚未实现。</view>
+  <view class="hint">订单角标取自云端实时统计；地址簿支持保存多个收货地址。</view>
 
   <!-- 底部导航（自定义组件，见 sub-buyer/components/bottom-nav） -->
   <bottom-nav current="profile" />

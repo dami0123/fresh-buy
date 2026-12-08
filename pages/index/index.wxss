@@ -1,81 +1,185 @@
-/* pages/index/index.wxss */
+/* pages/index/index.wxss —— 首页 / 登录入口页 */
+
 .page {
   min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+}
+
+/* ==================== 上半部分：绿色品牌区 ==================== */
+
+/*
+  高度用 vh 撑出来，而不是旧版「100vh 渐变在 40% 处硬断」的写法。
+  品牌信息是白字，只有落在绿块里才看得见；把绿块本身撑到这个高度，
+  内容就一定在块内（旧版配 justify-content: center，矮屏上标题会漂到
+  浅灰底上变成白底白字）。
+
+  渐变走 180deg 而不是原来的 160deg —— 这是消掉导航栏色差的关键：
+  原生导航栏只能填**一个纯色**，而 160deg 是斜着的，绿块顶边本身就左深右浅，
+  无论把导航栏设成哪个绿都必然有色差。改成正下方之后，顶边整行都是第一个
+  色标 #22c072，与 pages/index/index.json 里的 navigationBarBackgroundColor
+  逐像素相同，接缝看不出来。
+*/
+.hero {
+  height: 58vh;
+  min-height: 560rpx;
+  box-sizing: border-box;
   padding: 0 64rpx;
   display: flex;
   flex-direction: column;
-  justify-content: center;
   align-items: center;
-  background: linear-gradient(180deg, #07c160 0%, #06ad56 40%, #f7f7f7 40%, #f7f7f7 100%);
+  justify-content: center;
+  background: linear-gradient(180deg, #22c072 0%, #0ea75f 100%);
+  /* 底部直角：原来是 28rpx 圆角，需求要一条平直的横线，故不再设 border-radius */
+  animation: hero-in 0.4s ease-out backwards;
 }
 
-.brand {
-  margin-top: 120rpx;
-  margin-bottom: 160rpx;
-  text-align: center;
-  color: #fff;
-}
-
+/* 品牌 Logo：白色圆形徽标，把 🥬 从绿底上托起来，也给标题让出层级 */
 .logo {
-  font-size: 120rpx;
-  line-height: 1;
-  margin-bottom: 32rpx;
+  width: 176rpx;
+  height: 176rpx;
+  border-radius: 50%;
+  background: #ffffff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 92rpx;
+  /* 阴影收小、调淡：原来的 36rpx / .18 更像悬浮的外发光，压在绿底上显厚重 */
+  box-shadow: 0 6rpx 18rpx rgba(4, 92, 50, 0.10);
 }
 
 .title {
-  font-size: 48rpx;
-  font-weight: 600;
+  margin-top: 44rpx;
+  font-size: 60rpx;
+  font-weight: 700;
   letter-spacing: 4rpx;
+  color: #ffffff;
 }
 
-.subtitle {
-  margin-top: 16rpx;
-  font-size: 26rpx;
-  opacity: 0.85;
+/* ==================== 下半部分：白色留白区 ==================== */
+
+/*
+  按钮上移：justify-content: center 会把内容组放在白区正中，下方留下一大片空。
+  这里用 padding-bottom 把内容框整体抬起来，按钮落到白区上三分之一。
+
+  ⚠️ padding-bottom 必须是 200rpx：标语已改成绝对定位、不占文档流（见 .subtitle），
+  所以这里的内容只剩按钮一个。上一轮标语还在流里时，为了抵消它那约 66rpx 的行高
+  才收到 136rpx；现在再留 136rpx，内容框中心会上移 32rpx，按钮跟着往下掉 32rpx。
+  回到 200rpx，按钮位置与加标语之前逐像素一致。
+
+  用 padding 而不是 justify-content: flex-start + padding-top：
+  后者是固定距离，高屏上按钮会一直贴死绿块下沿，看着头重脚轻。
+
+  position: relative 给绝对定位的标语做定位参照 —— 它固定钉在白区底部，
+  而不是跟着按钮上下走。
+*/
+.panel {
+  position: relative;
+  flex: 1;
+  box-sizing: border-box;
+  padding: 0 64rpx 200rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: #ffffff;
+  animation: panel-in 0.45s ease-out 0.1s backwards;
 }
 
-.actions {
-  width: 100%;
-}
-
-.hint {
-  text-align: center;
-  color: #666;
-  font-size: 26rpx;
-  margin-bottom: 32rpx;
-}
-
+/* 唯一主按钮：绿色渐变 + 圆角 + 简约投影 */
 .btn {
   width: 100%;
-  height: 88rpx;
-  line-height: 88rpx;
-  border-radius: 44rpx;
-  font-size: 30rpx;
-  margin-bottom: 24rpx;
-}
-
-.btn-primary {
-  background: #07c160;
-  color: #fff;
-}
-
-.btn-plain {
-  background: #fff;
-  color: #07c160;
-  border: 2rpx solid #07c160;
-}
-
-.error-box {
-  width: 100%;
-  background: #fff;
-  border-radius: 16rpx;
-  padding: 40rpx 32rpx;
-}
-
-.error-text {
-  color: #e64340;
-  font-size: 26rpx;
-  line-height: 1.6;
-  margin-bottom: 32rpx;
+  height: 96rpx;
+  line-height: 96rpx;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 48rpx;
+  font-size: 32rpx;
+  font-weight: 500;
+  /*
+    文字居中。这里刻意不加 letter-spacing：字距会在最后一个字后面多出一份空隙，
+    视觉重心整体偏左，与「按钮文字居中」的要求相冲（标语那种整段居中排版
+    多出的空隙两边对称，看不出来）。
+  */
   text-align: center;
+  color: #ffffff;
+  /* 与 .hero 用的是同一组色标（起点 #22c072、终点 #0ea75f），上下同源无色差 */
+  background: linear-gradient(135deg, #22c072 0%, #0ea75f 100%);
+  /* 简约投影：短距离小虚影，不是外发光 */
+  box-shadow: 0 4rpx 14rpx rgba(13, 167, 94, 0.16);
+  transition: transform 0.12s ease, box-shadow 0.12s ease;
+}
+
+/* 去掉小程序 button 默认的那圈 1px 边框 */
+.btn::after {
+  border: none;
+}
+
+/*
+  按下效果：颜色加深一档 + 轻微下压 + 阴影收紧，由 wxml 的 hover-class 挂上。
+  渐变之间无法做 transition（CSS 不支持插值渐变），所以颜色是瞬间变化，
+  transform 与 box-shadow 平滑过渡 —— 按下时的观感就是「按进去 + 变深」。
+  这里不设 opacity：透明度会往白底方向冲淡，与「颜色加深」正好相反。
+*/
+.btn-hover {
+  background: linear-gradient(135deg, #1ba862 0%, #0a8a4c 100%);
+  transform: translateY(2rpx) scale(0.985);
+  box-shadow: 0 2rpx 8rpx rgba(13, 135, 76, 0.18);
+}
+
+/*
+  标语：整个白区最底部的一行小字，离页面底边留一点边距。
+
+  绝对定位而不是留在文档流里：留在流里就会和按钮一起被 justify-content: center
+  当成一整组居中，按钮会被这行字挤得上下移位。摘出来之后它钉在白区底部，
+  按钮完全不受影响（见 .panel 的 padding-bottom 说明）。
+
+  left/right 撑满 + text-align: center —— 水平居中不受面板左右内边距影响。
+  两行 bottom 是渐进写法：后一行加上安全区，避开全面屏底部的横条；
+  基础库不认 env() 时整条声明被丢弃，回落到前一行的 64rpx，不会没有 bottom。
+*/
+.subtitle {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 64rpx;
+  bottom: calc(64rpx + env(safe-area-inset-bottom));
+  text-align: center;
+  font-size: 24rpx;
+  letter-spacing: 4rpx;
+  color: #9ea8b0;
+}
+
+/* ==================== 入场动画 ==================== */
+
+/*
+  绿块自上而下淡入、白区内容自下而上淡入，形成简单的先后层次。
+
+  fill-mode 用 backwards 而不是 both/forwards：forwards 会把最后一帧的
+  transform 一直挂在元素上，那会盖掉 .btn-hover 的按压位移
+  （动画的优先级高于普通声明）—— 按下就没反应了。backwards 只在动画开始前
+  占住首帧，动画一结束就交还控制权，而末帧与元素的常态完全一致，不会闪。
+*/
+@keyframes hero-in {
+  from {
+    opacity: 0;
+    transform: translateY(-20rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(28rpx);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
 }

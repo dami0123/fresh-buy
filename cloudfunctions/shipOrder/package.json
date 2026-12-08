@@ -1,0 +1,9 @@
+{
+  "name": "shipOrder",
+  "version": "1.0.0",
+  "description": "FreshBuy 商家发货（上传 3 张发货照片，订单 1/2 → 2）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

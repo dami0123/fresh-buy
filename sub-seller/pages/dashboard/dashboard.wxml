@@ -1,30 +1,35 @@
-<!-- sub-seller/pages/dashboard/dashboard.wxml -->
+<!-- sub-seller/pages/dashboard/dashboard.wxml —— 商家端首页：经营概览 + 本店商品网格
+     商品卡片结构与样式与买家端 sub-buyer/pages/home/home.wxml 对齐。 -->
 <view class="page">
 
-  <view class="loading" wx:if="{{loading}}">加载中…</view>
-  <view class="empty" wx:if="{{error}}">{{error}}</view>
-
-  <!-- 核心指标 -->
-  <view class="stat-grid">
-    <view class="stat-card">
-      <view class="stat-value">{{stats.productTotal}}</view>
-      <view class="stat-label">商品总数</view>
+  <!-- ==================== 经营概览 ====================
+       点统计卡直接进订单管理对应 tab；售后中一栏用来提示「有纠纷待处理」。 -->
+  <view class="stats-card">
+    <view class="stats-top">
+      <view class="stat" data-status="1" bindtap="onStatTap">
+        <view class="stat-num">{{stats.pendingShipTotal || 0}}</view>
+        <view class="stat-label">待发货</view>
+      </view>
+      <view class="stat" data-status="3" bindtap="onStatTap">
+        <view class="stat-num">{{stats.deliveringTotal || 0}}</view>
+        <view class="stat-label">配送中</view>
+      </view>
+      <view class="stat" data-status="5" bindtap="onStatTap">
+        <view class="stat-num {{stats.afterSaleTotal > 0 ? 'warn' : ''}}">{{stats.afterSaleTotal || 0}}</view>
+        <view class="stat-label">售后中</view>
+      </view>
+      <view class="stat">
+        <view class="stat-num">{{stats.todayOrderTotal || 0}}</view>
+        <view class="stat-label">今日订单</view>
+      </view>
     </view>
-    <view class="stat-card">
-      <view class="stat-value">{{stats.orderTotal}}</view>
-      <view class="stat-label">订单总数</view>
-    </view>
-    <view class="stat-card">
-      <view class="stat-value warn">{{stats.pendingShipTotal}}</view>
-      <view class="stat-label">待发货</view>
-    </view>
-    <view class="stat-card">
-      <view class="stat-value primary">{{stats.finishedTotal}}</view>
-      <view class="stat-label">已完成</view>
+    <view class="stats-sales">
+      今日销售额 <text class="price">¥{{stats.todaySalesText}}</text>
+      <text class="stats-products">商品总数 {{stats.productTotal || 0}} 件</text>
     </view>
   </view>
 
-  <!-- 快捷入口 -->
+  <!-- ==================== 快捷入口 ==================== -->
   <view class="card menu">
     <view class="menu-item" data-url="/sub-seller/pages/product-manage/product-manage" bindtap="onNavTap">
       <text>商品管理</text>
@@ -34,8 +39,52 @@
       <text>订单管理</text>
       <text class="arrow">›</text>
     </view>
+    <view class="menu-item" data-url="/sub-seller/pages/order-manage/order-manage?status=5" bindtap="onNavTap">
+      <text>售后中订单</text>
+      <text class="arrow">›</text>
+    </view>
+    <view class="menu-item" data-url="/sub-seller/pages/category-manage/category-manage" bindtap="onNavTap">
+      <text>分类管理</text>
+      <text class="arrow">›</text>
+    </view>
   </view>
 
-  <button class="btn btn-plain" bindtap="onLogout">切换身份</button>
+  <!-- ==================== 商品网格 ==================== -->
+  <view class="product-grid">
+    <view
+      wx:for="{{products}}"
+      wx:key="_id"
+      class="product-card"
+      data-id="{{item._id}}"
+      bindtap="onProductTap"
+    >
+      <image class="product-cover" src="{{item.cover}}" mode="aspectFill" lazy-load />
+
+      <!-- 已下架角标：买家端没有这一块（买家根本看不到下架商品），
+           商家需要一眼区分上下架状态 -->
+      <text class="product-off" wx:if="{{!item.onSale}}">已下架</text>
+
+      <view class="product-name">{{item.name}}</view>
+      <view class="product-bottom">
+        <text class="price">¥{{item.priceText}}</text>
+        <text class="stock">库存 {{item.stock}}</text>
+      </view>
+    </view>
+  </view>
+
+  <!-- ==================== 状态提示 ==================== -->
+  <view class="empty" wx:if="{{!loading && products.length === 0}}">
+    {{error || '暂无商品，去「商品管理」上新'}}
+  </view>
+  <view class="loading" wx:if="{{loading}}">加载中…</view>
+  <view class="loading" wx:elif="{{!hasMore && products.length > 0}}">没有更多了</view>
+
+  <!-- 切换身份 -->
+  <view class="logout-wrap">
+    <button class="btn btn-plain btn-block" bindtap="onLogout">退出登录 / 切换账号</button>
+  </view>
+
+  <!-- 底部导航（自定义组件，见 sub-seller/components/bottom-nav） -->
+  <bottom-nav current="home" />
 
 </view>

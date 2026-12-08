@@ -13,6 +13,7 @@
 // 任何身份都会被守卫弹走，形成无限循环。
 const { HOME_PATH, ROLE } = require('../../utils/constant')
 const { applyLoginResult } = require('../../utils/auth')
+const { saveSession } = require('../../utils/session')
 
 /** 身份选项：与云函数的 role 取值严格对齐 */
 const ROLE_OPTIONS = [
@@ -247,6 +248,9 @@ Page({
 
     const { role } = applyLoginResult(data)
     const url = HOME_PATH[role] || HOME_PATH[ROLE.BUYER]
+
+    // 会话持久化：买家写、商家清（实现与有效期校验统一在 utils/session.js）
+    saveSession(role)
 
     wx.showToast({ title: successText, icon: 'success' })
     // 等 toast 显示出来再跳：reLaunch 会销毁本页，立刻跳会盖掉提示。

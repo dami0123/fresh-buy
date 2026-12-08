@@ -1,0 +1,17 @@
+<!-- sub-seller/components/bottom-nav/bottom-nav.wxml —— 商家端自定义底部导航 -->
+<!-- 占位块在正常文档流里，负责把页面内容顶上去，避免被固定定位的导航条盖住。
+     有了它，三个 tab 页都不需要再手动加 padding-bottom。 -->
+<view class="snav-placeholder"></view>
+
+<view class="snav">
+  <view
+    class="snav-item {{item.key === current ? 'is-active' : ''}}"
+    wx:for="{{items}}"
+    wx:key="key"
+    data-key="{{item.key}}"
+    bindtap="onTap"
+  >
+    <text class="snav-icon">{{item.icon}}</text>
+    <text class="snav-text">{{item.text}}</text>
+  </view>
+</view>

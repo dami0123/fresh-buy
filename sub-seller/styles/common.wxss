@@ -1,0 +1,398 @@
+/* sub-seller/styles/common.wxss —— 商家端共享样式
+ *
+ * 用法：商家端各页面的 .wxss 首行写
+ *   @import "../../styles/common.wxss";
+ * WXSS 的 @import 在编译期展开，作用域仍是各自的页面，不会外溢。
+ *
+ * 与 sub-buyer/styles/common.wxss 是**同源的两份**，取值刻意保持一致 ——
+ * 需求要求商家订单列表「和买家端我的订单一样」，所以尺寸、色值必须对齐，
+ * 不能各写各的。为什么不做成一份共享：不能跨分包 @import（买家端那边记了同一条）。
+ * 改这里的取值时，看一眼买家端那份是否需要同步；只涉及商家端独有的原子件则不必。
+ *
+ * app.wxss 已提供的 .card / .empty / .loading / .price / .text-primary / .safe-bottom
+ * 继续复用，本文件不重复定义。
+ */
+
+/* ==================== 页面容器 ====================
+ * 与买家端一致：左右 24rpx、底部留白，顶部不留内边距，
+ * 好让筛选标签栏能贴住导航栏。 */
+.page {
+  padding: 0 24rpx 40rpx;
+}
+
+/* ==================== 卡片标题 ==================== */
+.card-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 30rpx;
+  font-weight: 600;
+  padding-bottom: 20rpx;
+  border-bottom: 2rpx solid #f2f2f2;
+  margin-bottom: 8rpx;
+}
+
+.card-title-ops {
+  display: flex;
+  align-items: center;
+}
+
+.card-title-ops .link + .link {
+  margin-left: 28rpx;
+}
+
+.link {
+  font-size: 26rpx;
+  font-weight: 400;
+  color: #07c160;
+}
+
+.card-divider {
+  height: 2rpx;
+  background: #f2f2f2;
+  margin: 20rpx 0;
+}
+
+/* ==================== 按钮 ====================
+ * 与买家端同一套约定：.btn 只定尺寸与形状，**不定颜色**；
+ * 颜色一律交给 .btn-primary / .btn-plain / .btn-danger。
+ * （order-manage.wxss 早先把绿底直接写进了 .btn，与买家端的 .btn 含义不同，
+ *   本次改造一并对齐掉。） */
+.btn {
+  height: 76rpx;
+  line-height: 76rpx;
+  padding: 0 40rpx;
+  border-radius: 38rpx;
+  font-size: 28rpx;
+  margin: 0;
+  background: #f8f8f8;
+  color: #333;
+}
+
+/* 小程序 button 组件默认带 ::after 描边，有背景色时会露出深色一圈，去掉 */
+.btn::after {
+  border: none;
+}
+
+.btn-primary {
+  background: #07c160;
+  color: #fff;
+}
+
+.btn-plain {
+  background: #fff;
+  color: #07c160;
+  border: 2rpx solid #07c160;
+}
+
+.btn-danger {
+  background: #fff;
+  color: #e64340;
+  border: 2rpx solid #e64340;
+}
+
+/* 「查看详情」这类次要按钮用 .btn-plain + .btn-sm */
+.btn-sm {
+  height: 64rpx;
+  line-height: 64rpx;
+  padding: 0 28rpx;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+}
+
+.btn-block {
+  width: 100%;
+  margin: 0;
+}
+
+.btn[disabled] {
+  opacity: 0.5;
+}
+
+/* ==================== 底部固定操作栏 ====================
+ * 取值与买家端同一套（order-detail 的底部栏）。
+ * 订单详情页的「去发货」入口挂在这里。 */
+.bar-placeholder {
+  height: 140rpx;
+}
+
+.bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 120rpx;
+  /* 保留 calc(0px + …) 的写法：部分 Android WebView 解析不了裸 env() */
+  padding: 0 24rpx calc(0px + env(safe-area-inset-bottom));
+  background: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.06);
+  z-index: 10;
+}
+
+/* 左侧合计文案，占满剩余空间把按钮推到右边 */
+.bar-total {
+  flex: 1;
+  font-size: 26rpx;
+  color: #666;
+}
+
+/* 并排按钮之间的间距，省去每处手写 margin */
+.bar .btn + .btn {
+  margin-left: 20rpx;
+}
+
+/* ==================== 横向筛选条 ====================
+ * 与买家端订单页的标签栏同款：横向滚动 + 吸顶。
+ * 吸顶：文案滚动时从它下面穿过，所以必须有背景色。 */
+.chip-bar {
+  white-space: nowrap;
+  display: flex;
+  padding: 20rpx 0;
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  background: #f7f7f7;
+}
+
+.chip {
+  flex-shrink: 0;
+  padding: 12rpx 32rpx;
+  margin-right: 20rpx;
+  background: #fff;
+  border-radius: 32rpx;
+  font-size: 26rpx;
+  color: #666;
+}
+
+.chip.active {
+  background: #07c160;
+  color: #fff;
+}
+
+/* ==================== 商品清单 ==================== */
+.goods {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 2rpx solid #f7f7f7;
+}
+
+.goods:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.goods-cover {
+  width: 120rpx;
+  height: 120rpx;
+  border-radius: 12rpx;
+  background: #f0f0f0;
+  flex-shrink: 0;
+}
+
+.goods-main {
+  flex: 1;
+  margin-left: 20rpx;
+  overflow: hidden;
+}
+
+.goods-name {
+  font-size: 28rpx;
+  line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.goods-meta {
+  margin-top: 12rpx;
+  display: flex;
+  align-items: baseline;
+}
+
+.goods-count {
+  margin-left: 20rpx;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.goods-subtotal {
+  font-size: 28rpx;
+  color: #333;
+}
+
+/* ==================== 状态徽标 ====================
+ * 色值名与 utils/constant.js 的 ORDER_STATUS_THEME 一一对应
+ * （primary / warn / done / danger / muted），改常量时留意这里。
+ * 与买家端同一套取值。 */
+.status {
+  font-size: 24rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+}
+
+.status-primary {
+  background: rgba(7, 193, 96, 0.1);
+  color: #07c160;
+}
+
+.status-warn {
+  background: rgba(255, 151, 106, 0.12);
+  color: #ff976a;
+}
+
+.status-danger {
+  background: rgba(230, 67, 64, 0.1);
+  color: #e64340;
+}
+
+.status-done {
+  background: #f2f2f2;
+  color: #999;
+}
+
+.status-muted {
+  background: #f2f2f2;
+  color: #b2b2b2;
+}
+
+/* ==================== 元信息行 ==================== */
+.meta-row {
+  display: flex;
+  font-size: 26rpx;
+  color: #666;
+  line-height: 1.9;
+}
+
+.meta-row .label {
+  width: 150rpx;
+  color: #999;
+  flex-shrink: 0;
+}
+
+/* 值可能很长（订单号、地址），允许换行且不撑破卡片 */
+.meta-row .value {
+  flex: 1;
+  word-break: break-all;
+}
+
+/* ==================== 照片网格 ==================== */
+.photo-grid {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 8rpx;
+}
+
+.photo {
+  width: 200rpx;
+  height: 200rpx;
+  border-radius: 12rpx;
+  background: #f0f0f0;
+  margin: 0 16rpx 16rpx 0;
+}
+
+/* ==================== 表单 ====================
+ * 与买家端下单页同一套取值（字段行高、标签宽度、占位色）。
+ * 商品编辑页与分类管理页共用。 */
+.form-row {
+  display: flex;
+  align-items: center;
+  padding: 22rpx 0;
+  border-bottom: 2rpx solid #f7f7f7;
+}
+
+/* 最后一行不画分隔线 */
+.form-row:last-child,
+.form-row.last {
+  border-bottom: none;
+}
+
+/* 多行文本行：标签与内容顶部对齐更自然 */
+.form-row-top {
+  align-items: flex-start;
+}
+
+.form-label {
+  width: 170rpx;
+  flex-shrink: 0;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.form-input {
+  flex: 1;
+  min-height: 40rpx;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.form-textarea {
+  flex: 1;
+  width: 100%;
+  min-height: 88rpx;
+  font-size: 28rpx;
+  color: #333;
+  line-height: 1.5;
+}
+
+.form-picker {
+  flex: 1;
+  min-height: 40rpx;
+  font-size: 28rpx;
+  color: #333;
+}
+
+/* 未选择时的占位灰 */
+.is-placeholder {
+  color: #999;
+}
+
+.form-error {
+  padding-top: 10rpx;
+  font-size: 24rpx;
+  color: #e64340;
+}
+
+/* ==================== 列表操作行 ==================== */
+.row-ops {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 2rpx solid #f7f7f7;
+}
+
+.row-ops .link {
+  margin-left: 32rpx;
+}
+
+/* 破坏性操作（删除 / 停用） */
+.link-danger {
+  color: #e64340;
+}
+
+/* 空态大图标（与买家端同一取值） */
+.empty-icon {
+  font-size: 96rpx;
+  margin-bottom: 24rpx;
+}
+
+/* ==================== 文案 ==================== */
+.hint {
+  margin-top: 16rpx;
+  font-size: 24rpx;
+  color: #999;
+  line-height: 1.6;
+}
+
+.muted {
+  color: #999;
+}
+
+/* 与 .price（app.wxss）配合，用于底部操作栏的合计金额 */
+.price-lg {
+  font-size: 44rpx;
+}

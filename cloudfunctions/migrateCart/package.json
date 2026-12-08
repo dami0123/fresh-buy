@@ -1,0 +1,9 @@
+{
+  "name": "migrateCart",
+  "version": "1.0.0",
+  "description": "开发期脚本：把 cart.userId 从 openid 迁移为 users._id（仅迁移调用者本人）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

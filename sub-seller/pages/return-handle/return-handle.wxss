@@ -1,11 +1,49 @@
-/* sub-seller/pages/return-handle/return-handle.wxss */
-.page {
-  padding: 24rpx;
+/* sub-seller/pages/return-handle/return-handle.wxss
+ * 卡片、状态标签、照片网格、提示文案来自商家端共享样式；
+ * 这里只写「只读判定信息行」这一块（与订单详情页同款）。 */
+@import "../../styles/common.wxss";
+
+/* ==================== 状态 ==================== */
+.detail-status {
+  padding-bottom: 20rpx;
+  border-bottom: 2rpx solid #f2f2f2;
+  margin-bottom: 8rpx;
 }
 
-.placeholder {
-  padding: 120rpx 0;
-  text-align: center;
+/* ==================== 判定信息行 ==================== */
+.judge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  padding: 18rpx 0;
+  border-bottom: 2rpx solid #f7f7f7;
+  font-size: 26rpx;
+  color: #333;
+}
+
+.judge-row:last-child {
+  border-bottom: none;
+}
+
+.judge-label {
+  width: 170rpx;
+  flex-shrink: 0;
   color: #999;
-  font-size: 28rpx;
+  margin-right: 20rpx;
+}
+
+/* 值可能很长（判定理由），允许换行且不撑破卡片 */
+.judge-value {
+  flex: 1;
+  text-align: right;
+  line-height: 1.6;
+  word-break: break-all;
+}
+
+.judge-good {
+  color: #07c160;
+}
+
+.judge-bad {
+  color: #e64340;
 }

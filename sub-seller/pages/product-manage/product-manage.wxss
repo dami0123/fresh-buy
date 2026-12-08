@@ -1,10 +1,87 @@
 /* sub-seller/pages/product-manage/product-manage.wxss */
+@import "../../styles/common.wxss";
+
 .page {
-  padding: 24rpx 24rpx 160rpx;
+  /* 底部留白：底部 tab 条 100rpx + 新增悬浮按钮（bottom 160rpx，高 100rpx） */
+  padding: 24rpx 24rpx 260rpx;
 }
 
+/* ==================== 搜索栏 ==================== */
+.search-bar {
+  display: flex;
+  align-items: center;
+  height: 72rpx;
+  padding: 0 24rpx;
+  background: #fff;
+  border-radius: 36rpx;
+}
+
+.search-icon {
+  font-size: 26rpx;
+  margin-right: 12rpx;
+  color: #999;
+}
+
+.search-input {
+  flex: 1;
+  height: 72rpx;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.search-placeholder {
+  color: #bbb;
+}
+
+.search-clear {
+  padding: 0 8rpx;
+  font-size: 26rpx;
+  color: #999;
+}
+
+/* 批量开关：右侧独立小按钮，与搜索框区分开 */
+.batch-toggle {
+  margin-left: 20rpx;
+  padding: 8rpx 20rpx;
+  border: 2rpx solid #07c160;
+  border-radius: 24rpx;
+  font-size: 24rpx;
+  color: #07c160;
+}
+
+.batch-toggle.active {
+  background: #07c160;
+  color: #fff;
+}
+
+/* ==================== 商品卡片 ==================== */
 .product-item {
   display: flex;
+  align-items: flex-start;
+}
+
+/* 批量模式的勾选框 */
+.check {
+  display: flex;
+  align-items: center;
+  padding-right: 16rpx;
+}
+
+.check-box {
+  width: 44rpx;
+  height: 44rpx;
+  line-height: 40rpx;
+  text-align: center;
+  border: 2rpx solid #ccc;
+  border-radius: 50%;
+  font-size: 26rpx;
+  color: #fff;
+  box-sizing: border-box;
+}
+
+.check-box.checked {
+  background: #07c160;
+  border-color: #07c160;
 }
 
 .cover {
@@ -20,11 +97,15 @@
   margin-left: 24rpx;
   display: flex;
   flex-direction: column;
+  min-width: 0;
 }
 
 .name {
   font-size: 30rpx;
   line-height: 1.4;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .meta {
@@ -60,16 +141,18 @@
   color: #999;
 }
 
-/* 操作按钮 */
+/* 操作按钮：四个按钮一行，间距收紧避免换行 */
 .ops {
   margin-top: auto;
+  padding-top: 12rpx;
   display: flex;
   justify-content: flex-end;
+  flex-wrap: wrap;
 }
 
 .op {
-  padding: 10rpx 32rpx;
-  margin-left: 20rpx;
+  padding: 8rpx 24rpx;
+  margin: 8rpx 0 0 12rpx;
   border: 2rpx solid #ddd;
   border-radius: 32rpx;
   font-size: 24rpx;
@@ -81,11 +164,47 @@
   color: #07c160;
 }
 
-/* 新增按钮 */
+.op.danger {
+  border-color: #e64340;
+  color: #e64340;
+}
+
+/* ==================== 批量操作栏 ==================== */
+.batch-bar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  /* 压在底部导航（高 100rpx）之上 */
+  bottom: 100rpx;
+  height: 110rpx;
+  padding: 0 24rpx;
+  background: #fff;
+  display: flex;
+  align-items: center;
+  box-shadow: 0 -2rpx 12rpx rgba(0, 0, 0, 0.06);
+  z-index: 12;
+}
+
+.batch-tip {
+  flex: 1;
+  font-size: 26rpx;
+  color: #666;
+}
+
+.batch-btn {
+  margin-left: 20rpx;
+  padding: 14rpx 32rpx;
+  border-radius: 32rpx;
+  background: #07c160;
+  color: #fff;
+  font-size: 26rpx;
+}
+
+/* ==================== 新增按钮 ==================== */
 .fab {
   position: fixed;
   right: 40rpx;
-  bottom: 80rpx;
+  bottom: 160rpx;
   width: 100rpx;
   height: 100rpx;
   line-height: 96rpx;
@@ -95,4 +214,5 @@
   color: #fff;
   font-size: 52rpx;
   box-shadow: 0 8rpx 24rpx rgba(7, 193, 96, 0.4);
+  z-index: 11;
 }

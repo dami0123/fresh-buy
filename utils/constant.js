@@ -19,25 +19,53 @@ const ROLE = {
 
 /**
  * 订单状态（orders.status）
- * 状态机见 CLAUDE.md「订单状态机」：本项目无支付环节，status = 0 已废弃，永不写入。
+ *
+ * 2026-12 状态机重构：「商家发货后还要买家确认发货照片」这一环被取消，
+ * 商家发货即进入「配送中」。因此：
+ *   2 待确认发货 —— **已废弃**，不再写入。仅保留这个常量用于识别待迁移的老订单
+ *                    （migrateOrderStatus 会把它们改成 3）。
+ *   3 配送中     —— 由 shipOrder 直接写入（1 → 3）。
+ * 买家在 3 只能「拒收」或「确认收货」；「货损售后」只能在 4 已完成发起。
  */
 const ORDER_STATUS = {
   PENDING_SHIP: 1,         // 待发货
-  PENDING_CONFIRM_SHIP: 2, // 待确认发货（商家已上传 3 张发货照片）
-  DELIVERING: 3,           // 配送中（买家已确认照片）
-  FINISHED: 4,             // 已完成
+  PENDING_CONFIRM_SHIP: 2, // 已废弃（仅用于识别待迁移的老订单）
+  DELIVERING: 3,           // 配送中（商家已发货）
+  FINISHED: 4,             // 已完成（买家确认收货）
   AFTER_SALE: 5,           // 售后中
-  CLOSED: 6                // 已关闭（退款终态）
+  CLOSED: 6                // 已关闭（退款 / 取消 / 拒收 / 超时）
 }
 
-/** 订单状态中文文案 */
+/** 订单状态中文文案（2 保留一个「旧」字样，避免迁移前显示成「未知状态」） */
 const ORDER_STATUS_TEXT = {
   1: '待发货',
-  2: '待确认发货',
+  2: '待确认发货（旧）',
   3: '配送中',
   4: '已完成',
   5: '售后中',
   6: '已关闭'
+}
+
+/**
+ * 订单关闭原因（orders.closeType）
+ * 6「已关闭」有好几种成因，文案与后续处理（是否回补库存）都不同，
+ * 所以每次关闭都必须写这个字段 —— 只靠 cancelReason 无法区分。
+ */
+const CLOSE_TYPE = {
+  REFUND: 'refund',             // 售后成立、买家选退款
+  REJECTED: 'rejected',         // 配送中买家拒收
+  SELLER_CANCEL: 'seller_cancel', // 商家缺货取消
+  BUYER_CANCEL: 'buyer_cancel',   // 买家主动取消（未发货）
+  TIMEOUT: 'timeout'              // 超时未发货，系统关闭
+}
+
+/** 关闭原因文案（买家端 / 商家端共用） */
+const CLOSE_TYPE_TEXT = {
+  refund: '售后退款',
+  rejected: '买家拒收',
+  seller_cancel: '商家取消',
+  buyer_cancel: '买家取消',
+  timeout: '超时自动关闭'
 }
 
 /** 订单状态对应的标签色（供页面样式绑定） */
@@ -49,6 +77,9 @@ const ORDER_STATUS_THEME = {
   5: 'danger',
   6: 'muted'
 }
+
+/** 登录页路径 */
+const LOGIN_PATH = '/pages/login/login'
 
 /** 双端首页路径，供身份路由跳转使用 */
 const HOME_PATH = {
@@ -62,5 +93,8 @@ module.exports = {
   ORDER_STATUS,
   ORDER_STATUS_TEXT,
   ORDER_STATUS_THEME,
+  CLOSE_TYPE,
+  CLOSE_TYPE_TEXT,
+  LOGIN_PATH,
   HOME_PATH
 }

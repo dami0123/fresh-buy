@@ -43,6 +43,48 @@
   color: #999;
 }
 
+/* ==================== 订单快捷入口 ==================== */
+.order-grid {
+  display: flex;
+  justify-content: space-between;
+  padding: 20rpx 0 12rpx;
+}
+
+.order-cell {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* 角标相对图标定位，所以要给图标一个相对定位的容器 */
+.order-icon {
+  position: relative;
+  font-size: 44rpx;
+  line-height: 1.2;
+}
+
+.order-label {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  color: #666;
+}
+
+.order-badge {
+  position: absolute;
+  top: -8rpx;
+  right: -24rpx;
+  min-width: 30rpx;
+  height: 30rpx;
+  line-height: 30rpx;
+  padding: 0 8rpx;
+  border-radius: 15rpx;
+  background: #e64340;
+  color: #fff;
+  font-size: 20rpx;
+  text-align: center;
+}
+
 /* ==================== 功能入口 ==================== */
 .entry {
   display: flex;

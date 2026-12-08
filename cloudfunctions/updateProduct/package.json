@@ -1,0 +1,9 @@
+{
+  "name": "updateProduct",
+  "version": "1.0.0",
+  "description": "FreshBuy 商家修改商品云函数（上架/下架、改库存，含 sellerId 归属校验）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

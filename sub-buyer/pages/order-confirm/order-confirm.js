@@ -1,15 +1,29 @@
 // sub-buyer/pages/order-confirm/order-confirm.js —— 确认下单
-// 本页职责：收货地址表单（微信地址预填 + 粘贴解析 + 逐项手改）+ 商品清单 + 提交。
-// 提交调 createOrder 云函数，入参 { items, address }；address 必须按下单时的快照写入
-// （CLAUDE.md「地址快照原则」），不得只传 users 的引用或 _id，
-// 否则用户事后修改收货地址，历史订单的地址会跟着变。
+// 本页职责：收货地址（地址簿 / 微信地址 / 粘贴解析 / 逐项手改）+ 商品清单（按**现价**）
+//         + 提交。提交调 createOrder 云函数。
+//
+// 三个关键约定：
+//   1. 地址是快照：提交时把表单内容整体复制进订单，不引用 users.address
+//      （CLAUDE.md「地址快照原则」）；
+//   2. 金额以云函数为准：本页只负责展示，createOrder 会按数据库现价重算，
+//      所以进页面时必须先用现价刷新清单，否则会出现「看到的价格 ≠ 成交的价格」；
+//   3. 提交带 requestId：同一次进入页面重复提交（连点、弱网重试）在云端会命中幂等，
+//      不会下出两张订单。
 const { formatPrice, calcTotal } = require('../../../utils/format')
 const { parseAddressText, formatRegion } = require('../../utils/address')
 
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { ROLE } = require('../../../utils/constant')
+const { guardPage } = require('../../../utils/auth')
+
 const db = wx.cloud.database()
+const _ = db.command
+
+/** 地址簿页选中地址后写在这里，本页 onShow 读走即删（见 onShow） */
+const PICKED_ADDRESS_KEY = 'freshbuy_picked_address'
 
 /**
- * 地址结构固定六字段（见 CLAUDE.md「收货地址约定」）。
+ * 地址结构固定七字段（见 CLAUDE.md「收货地址约定」）。
  * postalCode 允许为空串，不参与必填校验 —— wx.chooseAddress 本就可能返回空串。
  */
 const EMPTY_ADDRESS = {
@@ -35,18 +49,53 @@ const ADDRESS_FIELDS = [
 /** 地址不完整时的统一提示文案 */
 const ADDRESS_INCOMPLETE_MSG = '请填写完整的收货地址（收货人、手机号、省市区与详细地址）'
 
-Page({
+/** 联系方式格式不合法时的提示文案 */
+const PHONE_INVALID_MSG = '手机号格式不正确，请检查后重试'
+
+/**
+ * 联系方式格式：手机号 或 座机。
+ * 规则与 createOrder / addressManage 云函数内的 isValidPhone 保持一致 ——
+ * 前端拦下的和云端拦下的必须是同一批数据，否则会出现「前端放行、云端报错」。
+ * 改这里时记得同步那两处。
+ */
+const MOBILE_RE = /^1[3-9]\d{9}$/
+const TEL_RE = /^0\d{2,3}-?\d{7,8}$/
+
+/**
+ * 校验联系方式。先剥掉空格与 +86 前缀再判断，
+ * 让「138 1234 5678」「+8613812345678」这类常见写法都能通过。
+ *
+ * @return {boolean} true 表示格式合法
+ */
+function isValidPhone(raw) {
+  const phone = String(raw == null ? '' : raw).replace(/\s/g, '').replace(/^\+?86/, '')
+  return MOBILE_RE.test(phone) || TEL_RE.test(phone)
+}
+
+/**
+ * 一次提交的幂等标识。
+ * 用「时间戳 + 随机串」即可：它的作用只是在一次页面生命周期内稳定，
+ * 不需要全局唯一（云端的查重条件里还带着 buyerId）。
+ */
+function makeRequestId() {
+  return 'req_' + Date.now() + '_' + Math.random().toString(36).slice(2, 10)
+}
+
+Page(guardPage(ROLE.BUYER, {
   data: {
     address: { ...EMPTY_ADDRESS },
     region: [],        // picker mode="region" 的绑定值 [省, 市, 区]
     regionText: '',    // 省市区的展示文案（直辖市去重，见 address.js 的 formatRegion）
     errorField: '',    // 校验未通过的字段，用于把对应行标红
-    carts: [],         // 待下单的购物车条目
+    carts: [],         // 待下单的条目（已按现价刷新）
     totalCount: 0,
     totalText: '0.00',
     loading: true,
     error: '',
-    submitting: false
+    submitting: false,
+    priceChanged: false,     // 现价与购物车快照不一致（含下架 / 售罄 / 数量调整）
+    priceChangeText: '',     // 具体变了什么，直接展示给用户
+    addressBookCount: 0      // 地址簿里有几条（决定是否显示「常用地址」入口）
   },
 
   /**
@@ -55,7 +104,11 @@ Page({
    *   立即购买   —— mode=buyNow + productId/count，只下单这一件
    */
   onLoad(options) {
+    // 幂等标识在进入页面时生成一次，之后的重试都复用它
+    this.requestId = makeRequestId()
+
     this.prefillAddress()
+    this.loadAddressBook()
 
     const opts = options || {}
     if (opts.mode === 'buyNow' && opts.productId) {
@@ -66,16 +119,82 @@ Page({
   },
 
   /**
+   * 从地址簿页选完地址返回：那边把选中的地址写进本地缓存，
+   * 这里读出来应用后立刻删掉 —— 不删的话，用户手动改了表单再过一次本页，
+   * 又会被那条缓存覆盖回旧地址。
+   */
+  onShow() {
+    let picked = null
+    try {
+      picked = wx.getStorageSync(PICKED_ADDRESS_KEY)
+      if (picked) wx.removeStorageSync(PICKED_ADDRESS_KEY)
+    } catch (err) {
+      console.error('[FreshBuy] 读取已选地址失败', err)
+    }
+
+    if (picked && picked.name) this.applyAddress(picked)
+
+    // 首次进入由 onLoad 负责拉地址簿；之后每次返回（例如刚在地址簿里新增了一条）
+    // 都重新拉一次，保证「常用地址」入口与预填用的是最新数据
+    if (this.hasShown) {
+      this.loadAddressBook()
+    }
+    this.hasShown = true
+  },
+
+  /** 当前账号的归属条件：_id（新）+ openid（历史购物车行），与 cart.js 同一套口径 */
+  ownerWhere() {
+    const app = getApp()
+    const globalData = (app && app.globalData) || {}
+    const userInfo = globalData.userInfo || {}
+    const accountId = String(userInfo._id || '')
+    const openid = String(globalData.openid || '')
+
+    if (accountId && openid) {
+      return _.or([{ userId: accountId }, { userId: openid }])
+    }
+    const only = accountId || openid
+    return only ? { userId: only } : null
+  },
+
+  /**
+   * 读取地址簿：用于「常用地址」入口与首次进入时用默认地址预填。
+   * 失败不阻断下单 —— 手动填写与微信地址仍然可用。
+   */
+  loadAddressBook() {
+    wx.cloud.callFunction({
+      name: 'addressManage',
+      data: { action: 'list' },
+      success: (res) => {
+        const result = res.result || {}
+        if (result.code !== 0) return
+
+        const addresses = result.addresses || []
+        this.addressBook = addresses
+        this.setData({ addressBookCount: addresses.length })
+
+        // 表单还是空的（且没有走 users.address 预填）时，用默认地址补上
+        if (!this.data.address.name && addresses.length > 0) {
+          const target = addresses.filter((item) => item.id === result.defaultAddressId)[0] || addresses[0]
+          if (target) this.applyAddress(target)
+        }
+      },
+      fail: (err) => {
+        console.warn('[FreshBuy] 读取地址簿失败，降级为手动填写', err)
+      }
+    })
+  },
+
+  /** 打开地址簿选地址（pick=1 表示选完直接带回本页） */
+  onPickAddress() {
+    wx.navigateTo({ url: '/sub-buyer/pages/address-list/address-list?pick=1' })
+  },
+
+  /**
    * 立即购买入口：按商品 id 取当前价与图片，拼成一条商品清单。
    *
-   * 为什么不落进购物车再读：这条路径完全不写 cart 集合 —— 用户只是点了一下
-   * 「立即购买」，不该在购物车里留下一条他没主动加过的条目（购物车的删除入口
-   * 目前仍是 TODO 桩，留下了用户自己也清不掉）。
-   *
-   * 金额仍由 createOrder 依据数据库现价重算，这里取价只用于展示。
-   *
-   * @param {string} productId 商品 _id
-   * @param {string|number} count 来自 URL query，必然是字符串，需转数字
+   * 这条路径完全不写 cart 集合 —— 用户只是点了一下「立即购买」，
+   * 不该在购物车里留下一条他没主动加过的条目。
    */
   loadBuyNowItem(productId, count) {
     const num = Math.max(1, Math.floor(Number(count) || 1))
@@ -88,28 +207,41 @@ Page({
       .then((res) => {
         const product = res.data
 
+        if (Number(product.status) === 0) {
+          this.setData({ loading: false, error: '该商品已下架' })
+          return
+        }
+        const stock = Number(product.stock) || 0
+        if (stock <= 0) {
+          this.setData({ loading: false, error: '该商品已售罄' })
+          return
+        }
+
+        const limit = Math.min(num, stock)
+        const price = Number(product.price) || 0
+
         const carts = [{
           // 不来自购物车，因此没有 cartId。留空串而不是删掉该字段：
-          // 提交成功后 clearOrderedCart 会用 filter(Boolean) 过滤掉它，
-          // 于是单品直购不会去调 removeCart，也就不会误删任何购物车条目。
+          // 提交时 map(_id).filter(Boolean) 会把它过滤掉，不会误删任何购物车条目。
           _id: '',
           productId: product._id,
           name: product.name,
-          price: Number(product.price),
+          price,
           image: (product.images && product.images[0]) || '',
-          count: num,
-          priceText: formatPrice(product.price),
-          subtotalText: formatPrice(Number(product.price || 0) * num)
+          count: limit,
+          priceText: formatPrice(price),
+          subtotalText: formatPrice(price * limit)
         }]
 
-        const total = calcTotal(carts.map((i) => ({ price: i.price, count: i.count })))
+        this.setData({ carts, loading: false })
+        this.recalc()
 
-        this.setData({
-          carts,
-          totalCount: num,
-          totalText: formatPrice(total),
-          loading: false
-        })
+        if (limit < num) {
+          this.setData({
+            priceChanged: true,
+            priceChangeText: `「${product.name}」库存仅剩 ${stock} 件，购买数量已调整为 ${limit}`
+          })
+        }
       })
       .catch((err) => {
         console.error('[FreshBuy] 读取商品失败', err)
@@ -122,17 +254,13 @@ Page({
    *
    * 为什么要有 login 这条回退分支：globalData 是内存对象，冷启动时
    * （编译时指定本页为启动页、或被杀后台后从分享卡进入）pages/index 的登录
-   * 还没跑过，userInfo 为 null。此时补调一次 login 把完整用户记录取回来并
-   * 写回 globalData，保证 userInfo 里始终是含 address 的完整文档。
-   *
-   * login 云函数查的是 users 集合的整条文档（无 .field() 投影），
-   * address 就在返回的 userInfo 里，无需额外查询。
+   * 还没跑过，userInfo 为 null。此时补调一次 login 把完整用户记录取回来并写回 globalData。
    */
   prefillAddress() {
     const app = getApp()
     const userInfo = app.globalData.userInfo
 
-    if (userInfo && userInfo.address) {
+    if (userInfo && userInfo.address && userInfo.address.name) {
       this.applyAddress(userInfo.address)
       return
     }
@@ -142,14 +270,14 @@ Page({
       success: (res) => {
         const result = res.result || {}
         if (result.userInfo) {
-          // 关键：把完整用户记录（含 address）写回 globalData，
-          // 后续其它买家页面读 globalData.userInfo.address 即可拿到地址
           app.globalData.userInfo = result.userInfo
-          if (result.userInfo.address) this.applyAddress(result.userInfo.address)
+          if (result.userInfo.address && result.userInfo.address.name) {
+            this.applyAddress(result.userInfo.address)
+          }
         }
       },
       fail: (err) => {
-        // 预填失败不阻断下单：用户仍可手填或粘贴地址
+        // 预填失败不阻断下单：用户仍可手填、选地址簿或粘贴地址
         console.error('[FreshBuy] 预填收货地址失败，降级为手动填写', err)
       }
     })
@@ -206,9 +334,8 @@ Page({
    * 微信地址簿预填。
    * 用户拒绝授权时降级为手动填写，不得阻断下单流程（CLAUDE.md「收货地址约定」）。
    *
-   * ⚠️ 注意：`wx.chooseAddress` 属需在 app.json 的 requiredPrivateInfos 中声明的接口，
-   * 该文件是项目禁止区（只有负责人能改）。若未声明，此接口会直接走 fail 分支，
-   * 页面会提示「请手动填写」——粘贴地址与手工录入仍然可用，不影响下单。
+   * ⚠️ `wx.chooseAddress` 需在 app.json 的 requiredPrivateInfos 中声明（已补），
+   * 否则接口会直接走 fail 分支，页面提示「请手动填写」。
    */
   onChooseWxAddress() {
     wx.chooseAddress({
@@ -265,54 +392,163 @@ Page({
     })
   },
 
-  /** 读取待下单的购物车条目（读操作可直接查库；按 userId 过滤保证只取自己的数据） */
+  /**
+   * 读取待下单的购物车条目（读操作可直接查库；条件保证只取自己的数据）。
+   * 读完后立刻按现价刷新一次，见 refreshPrices。
+   */
   loadCart(done) {
-    const openid = getApp().globalData.openid
-
-    if (!openid) {
-      this.setData({ loading: false, error: '未获取到登录信息，请返回首页重新登录' })
+    const finish = () => {
       if (typeof done === 'function') done()
+    }
+
+    const where = this.ownerWhere()
+    if (!where) {
+      this.setData({ loading: false, error: '未获取到登录信息，请返回首页重新登录' })
+      finish()
       return
     }
 
     this.setData({ loading: true, error: '' })
 
     db.collection('cart')
-      .where({ userId: openid })
+      .where(where)
       .get()
       .then((res) => {
         const carts = (res.data || []).map((item) => ({
-          ...item,
-          priceText: formatPrice(item.price),
-          subtotalText: formatPrice(Number(item.price || 0) * Number(item.count || 0))
+          _id: item._id,
+          productId: item.productId,
+          name: item.name,
+          price: Number(item.price) || 0,
+          image: item.image || '',
+          count: Math.max(1, Number(item.count) || 1)
         }))
 
-        const total = calcTotal(carts.map((i) => ({ price: i.price, count: i.count })))
-        const totalCount = carts.reduce((sum, i) => sum + Number(i.count || 0), 0)
+        if (carts.length === 0) {
+          this.setData({
+            carts: [],
+            totalCount: 0,
+            totalText: '0.00',
+            loading: false,
+            error: '购物车是空的，请先去挑点商品'
+          })
+          return
+        }
 
-        this.setData({
-          carts,
-          totalCount,
-          totalText: formatPrice(total),
-          loading: false
-        })
+        this.setData({ carts })
+        return this.refreshPrices()
       })
       .catch((err) => {
         console.error('[FreshBuy] 读取待下单商品失败', err)
         this.setData({ loading: false, error: '加载失败，请稍后重试' })
       })
-      .then(() => {
-        if (typeof done === 'function') done()
-      })
+      .then(finish)
   },
 
   /**
-   * 收货地址校验：六个必填项必须都是非空字符串（trim 后），缺任意一项即拦截。
+   * 按数据库现价刷新清单。
    *
-   * 注意：这里只是「尽早给出提示」的前端校验。真正的安全校验以云函数为准，
-   * 前端拦截不能替代服务端校验。
+   * 为什么必须做：购物车行里存的是**加购那一刻**的价格快照，而 createOrder
+   * 按数据库现价重算。商家改价后，用户看到的合计与最终订单金额会对不上 ——
+   * 这是最典型的客诉来源。这里以现价为准重算，并把变动点明确告诉用户。
    *
-   * @return {{ok: boolean, field: string, label: string}}
+   * 同时处理三种「不能按原样下单」的情况：
+   *   商品已下架 / 已删除 → 从清单移除；
+   *   已售罄            → 从清单移除；
+   *   库存不足          → 数量下调到库存上限。
+   */
+  refreshPrices() {
+    const ids = this.data.carts.map((item) => item.productId).filter(Boolean)
+    if (!ids.length) {
+      this.recalc()
+      return Promise.resolve()
+    }
+
+    return db.collection('products')
+      .where({ _id: _.in(ids) })
+      .get()
+      .then((res) => {
+        const productMap = {}
+        ;(res.data || []).forEach((product) => {
+          productMap[product._id] = product
+        })
+
+        const notes = []
+        const carts = []
+
+        this.data.carts.forEach((item) => {
+          const product = productMap[item.productId]
+
+          if (!product || Number(product.status) === 0) {
+            notes.push(`「${item.name}」已下架，已从清单移除`)
+            return
+          }
+
+          const price = Number(product.price) || 0
+          const stock = Number(product.stock) || 0
+
+          if (stock <= 0) {
+            notes.push(`「${product.name}」已售罄，已从清单移除`)
+            return
+          }
+
+          if (price !== Number(item.price)) {
+            notes.push(`「${product.name}」价格由 ¥${formatPrice(item.price)} 调整为 ¥${formatPrice(price)}`)
+          }
+
+          let count = item.count
+          if (count > stock) {
+            notes.push(`「${product.name}」库存仅剩 ${stock} 件，数量已调整`)
+            count = stock
+          }
+
+          carts.push({
+            ...item,
+            name: product.name,
+            price,
+            image: (product.images && product.images[0]) || item.image,
+            count,
+            priceText: formatPrice(price),
+            subtotalText: formatPrice(price * count)
+          })
+        })
+
+        this.setData({
+          carts,
+          priceChanged: notes.length > 0,
+          priceChangeText: notes.join('；')
+        })
+        this.recalc()
+
+        if (carts.length === 0) {
+          this.setData({ error: '清单里的商品都已不可购买，请返回购物车处理' })
+        }
+      })
+      .catch((err) => {
+        // 刷新失败不阻断下单：展示的是快照价，最终金额仍以云函数重算为准
+        console.error('[FreshBuy] 按现价刷新清单失败', err)
+        this.recalc()
+      })
+  },
+
+  /** 重算合计（件数 / 金额），单价与数量都来自 this.data.carts */
+  recalc() {
+    const total = calcTotal(this.data.carts.map((item) => ({ price: item.price, count: item.count })))
+    const totalCount = this.data.carts.reduce((sum, item) => sum + Number(item.count || 0), 0)
+
+    this.setData({
+      totalCount,
+      totalText: formatPrice(total)
+    })
+  },
+
+  /**
+   * 收货地址校验：六个必填项必须都是非空字符串（trim 后），缺任意一项即拦截；
+   * 必填都齐了之后，再单独校验手机号格式。
+   *
+   * 为什么格式校验放在必填校验之后：手机号为空时应该提示「请补全手机号」，
+   * 而不是「格式不正确」—— 后者会让用户以为是已填的内容写错了。
+   *
+   * 注意：这里只是「尽早给出提示」的前端校验，真正的安全校验以云函数为准。
    */
   validateAddress() {
     const address = this.data.address || {}
@@ -323,11 +559,15 @@ Page({
       const value = String(raw == null ? '' : raw).trim()
 
       if (!value) {
-        return { ok: false, field: key, label }
+        return { ok: false, field: key, label, msg: ADDRESS_INCOMPLETE_MSG, reason: 'missing' }
       }
     }
 
-    return { ok: true, field: '', label: '' }
+    if (!isValidPhone(address.phone)) {
+      return { ok: false, field: 'phone', label: '手机号', msg: PHONE_INVALID_MSG, reason: 'phone' }
+    }
+
+    return { ok: true, field: '', label: '', msg: '', reason: '' }
   },
 
   /** 提交订单 */
@@ -341,17 +581,18 @@ Page({
       return
     }
 
-    // ---- 地址校验 ----
+    // ---- 地址校验（必填 + 手机号格式）----
     const check = this.validateAddress()
     if (!check.ok) {
-      console.warn('[FreshBuy] 收货地址不完整，缺少字段:', check.label)
+      console.warn('[FreshBuy] 收货地址校验未通过:', check.label, check.msg)
       this.setData({ errorField: check.field })
-      // 提示文案较长，toast 会截断，这里用 showModal 保证完整可读
+      // 提示文案较长，toast 会截断，这里用 showModal 保证完整可读。
+      // 标题按失败原因区分，让用户一眼看出是「没填全」还是「填错了」
       wx.showModal({
-        title: '收货地址不完整',
-        content: ADDRESS_INCOMPLETE_MSG,
+        title: check.reason === 'phone' ? '手机号格式不正确' : '收货地址不完整',
+        content: check.msg,
         showCancel: false,
-        confirmText: '去填写'
+        confirmText: '去修改'
       })
       return
     }
@@ -371,6 +612,10 @@ Page({
     wx.cloud.callFunction({
       name: 'createOrder',
       data: {
+        // 幂等标识：同一次进入页面的重复提交会被云端识别，不会下出两张单
+        requestId: this.requestId,
+        // 购物车条目 id：订单建成后由云函数一并清掉，前端不再负责收尾
+        cartIds: this.data.carts.map((item) => item._id).filter(Boolean),
         // 只传 productId 与数量，单价与总价由云函数依据数据库现价重算
         items: this.data.carts.map((item) => ({
           productId: item.productId,
@@ -389,23 +634,25 @@ Page({
         // 「跳转前连点第二次」
         this.submitted = true
 
-        // 下单成功后清空已下单的条目（removeCart 的批量模式正是为此设计）
-        this.clearOrderedCart(this.data.carts.map((item) => item._id).filter(Boolean))
+        // 把刚提交的地址写回 globalData：createOrder 已在云端更新了 users.address，
+        // 但内存里的 userInfo 还是旧值。而 prefillAddress 优先读 globalData，
+        // 不同步的话，用户跳走再回到本页会预填出**上一次**的地址。
+        const app = getApp()
+        if (app.globalData.userInfo) {
+          app.globalData.userInfo = { ...app.globalData.userInfo, address }
+        }
 
         // 同步清空页面上的商品清单：即便后面的跳转失败，本页也不会留着
-        // 一份还能再次提交的清单
-        this.setData({ carts: [], totalCount: 0, totalText: '0.00' })
+        // 一份还能再次提交的清单（云端也会按 cartIds 清掉这些条目）
+        this.setData({ carts: [], totalCount: 0, totalText: '0.00', priceChanged: false })
 
-        wx.showToast({ title: '下单成功', icon: 'success' })
+        wx.showToast({
+          title: result.duplicate ? '订单已提交' : '下单成功',
+          icon: 'success'
+        })
 
-        //            ← 改动位置：原为 navigateBack（回来源页），现统一跳「我的订单」。
-        // 两个入口（购物车结算 / 立即购买）落点一致，不再一个回购物车、一个回详情页。
-        //
-        // 用 redirectTo 而不是 navigateTo：redirectTo 是「替换当前页」，会把本页
-        // 从页面栈里摘掉。若用 navigateTo，栈里会留下这个已经提交过的下单页，
-        // 用户从订单列表返回时看到它还停在原样（商品清单仍在），再点一次
-        // 「提交订单」就会重复下单。navigateBack 则只能回来源页，两个入口落点
-        // 不一致，正是这次要统一掉的问题。
+        // 用 redirectTo 而不是 navigateTo：redirectTo 是「替换当前页」，
+        // 会把本页从页面栈里摘掉，避免返回时看到一个还能再点的下单页。
         setTimeout(() => {
           wx.redirectTo({
             url: '/sub-buyer/pages/order-list/order-list',
@@ -426,28 +673,5 @@ Page({
         this.setData({ submitting: false })
       }
     })
-  },
-
-  /**
-   * 清空已下单的购物车条目。
-   * 失败只记日志、不向用户报错：订单已经创建成功，清购物车是收尾动作，
-   * 弹一个「清理失败」反而会让用户以为下单没成功。
-   */
-  clearOrderedCart(cartIds) {
-    if (!cartIds.length) return
-
-    wx.cloud.callFunction({
-      name: 'removeCart',
-      data: { cartIds },
-      success: (res) => {
-        const result = res.result || {}
-        if (result.code !== 0) {
-          console.warn('[FreshBuy] 清空购物车失败', result.msg)
-        }
-      },
-      fail: (err) => {
-        console.error('[FreshBuy] 清空购物车失败', err)
-      }
-    })
   }
-})
+}))

@@ -1,63 +1,65 @@
 // sub-buyer/pages/order-detail/order-detail.js —— 订单详情
-// 本页职责：
-//   status=2 展示发货照片（本次 + 各历史轮次）+ 确认发货 / 驳回重拍（调 confirmShipment）
-//   status=3 展示确认收货按钮（调 confirmReceipt）
-//   status=3/4 提供发起售后入口（跳 return-apply，由那一页上传照片后调 applyReturn）
-//   status=5 且系统判定为商家责任：展示判责结论，并提供「申请退款 / 补发商品」
-//             两个按钮（调 resolveReturn）—— 售后到此收尾
-//   status=5 但无商家责任结论（异常数据，正常流程不会出现）：降级为跳 return-apply 的兜底入口
 //
-// 为什么用 getMyOrders 的单条模式而不是前端直查：orders 集合的读权限不应放开，
-// 且该函数内部会用 getWXContext() 的可信 OPENID 校验归属，越权会返回 code -2。
+// 2026-12 状态机重构后的页面职责：
+//   status=1 待发货   ：可「取消订单」（商家未发货）
+//   status=3 配送中   ：可「拒收」（3→6，不判责、回补库存）或「确认收货」（3→4）
+//   status=4 已完成   ：可「申请退货」（货损售后，AI 判责）；被判买家责任后可「申请复核」
+//   status=5 售后中   ：判定为商家责任后可「申请退款 / 补发商品」，未选择前可「撤回售后」
+//   status=6 已关闭   ：按 closeType 展示关闭原因（退款 / 拒收 / 商家取消 / 买家取消 / 超时）
+//
+// 与旧版的区别：**「确认发货照片」整个环节被删除**（商家发货即配送中），
+// 因此不再有 status=2 的分支，也不再有 confirmShipment 的调用。
 const { formatPrice, formatTime } = require('../../../utils/format')
-const { toDate, toDisplayUrls } = require('../../utils/display')
-const { formatRegion } = require('../../utils/address')
-const { ROLE, ORDER_STATUS, ORDER_STATUS_TEXT, ORDER_STATUS_THEME } = require('../../../utils/constant')
+const { toDate, toDisplayUrls, buildShipHistory, buildJudgeDetail } = require('../../utils/display')
+const {
+  ROLE,
+  ORDER_STATUS,
+  ORDER_STATUS_TEXT,
+  ORDER_STATUS_THEME,
+  CLOSE_TYPE_TEXT
+} = require('../../../utils/constant')
 const { guardPage } = require('../../../utils/auth')
 
-// 与 confirmShipment 云函数内的 REASON_MAX_LEN 保持一致
+// 与 confirmShipment 无关了；这个常量只用于「申请售后」页的原因长度提示
 const REASON_MAX_LEN = 100
+
+/** 与 applyReturn 云函数内的 APPEAL_WINDOW_DAYS 保持一致：判定买家责任后 7 天内可复核一次 */
+const APPEAL_WINDOW_DAYS = 7
+
+/**
+ * 时间是否在最近 days 天内。
+ * 缺失或非法时返回 true（放行）—— 与云端 withinDays 口径一致，
+ * 避免前端把按钮藏起来、云函数却认为可以申请。
+ */
+function withinDays(at, days) {
+  if (!at) return true
+
+  const time = new Date(at).getTime()
+  if (!Number.isFinite(time)) return true
+
+  return Date.now() - time <= days * 24 * 3600 * 1000
+}
 
 /** 拼接收货地址展示文案：省市区 + 详细地址（直辖市由 formatRegion 去重） */
 function formatAddressText(address) {
   if (!address || typeof address !== 'object') return ''
 
-  const region = formatRegion(address.province, address.city, address.district)
+  const province = String(address.province || '')
+  const city = String(address.city || '')
+  const district = String(address.district || '')
+
+  // 直辖市「省 = 市」时只显示一次，避免「北京市北京市东城区」
+  const region = province === city ? province + district : province + city + district
   return region + String(address.detail || '')
 }
 
-/**
- * 整理归档的历史发货轮次（orders.shipPhotoHistory），转成可直接渲染的结构。
- *
- * 该字段由 shipOrder 维护：每覆盖一轮 shipPhotos 前，把被覆盖的那一轮整体追加进数组，
- * 所以「数组下标 + 1」就是商家心里的第几轮。这里先按原始下标编号、再滤掉没图的空项，
- * 保证轮次编号不会因为中间某轮缺图而整体前移（编号错了比少一张图更难排查）。
- *
- * 返回**由新到旧**：页面最关心最新一轮，历史轮次排在它后面。
- *
- * 与商家端 ship 页的 loadHistory 是同源逻辑（那边还要自己算轮次上限），
- * 但跨分包不能 require，且买家端这里只需要一个纯展示结构，故各留一份。
- *
- * @param {Array} raw orders.shipPhotoHistory 原始值，可能缺失或不是数组
- * @return {Array<{round: number, archivedAtText: string, photos: string[]}>}
- */
-function buildShipHistory(raw) {
-  return (Array.isArray(raw) ? raw : [])
-    .map((item, index) => ({
-      round: index + 1,
-      archivedAtText: formatTime(toDate(item && item.archivedAt)),
-      photos: ((item && item.photos) || []).filter(Boolean)
-    }))
-    .filter((round) => round.photos.length > 0)
-    .reverse()
-}
+/*
+  历史发货轮次的整理统一放在主包 utils/display.js 的 buildShipHistory 里
+  （买卖两端共用同一份实现）。返回结构：由新到旧，每项 { round, archivedAtText, photos[] }。
+*/
 
 /**
  * 把云端订单补上展示层字段。
- *
- * createTime 必须经 display.js 的 toDate 归一后再交给 formatTime：
- * 云函数返回值经 JSON 序列化后 Date 会变成 ISO 字符串，而 formatTime 内部
- * 会把 '-' 换成 '/' 再 new Date()，这个结果在 iOS 上解析不了、会静默返回空串。
  */
 function decorateOrder(order) {
   const items = (order.items || []).map((goods) => ({
@@ -68,18 +70,25 @@ function decorateOrder(order) {
 
   const totalCount = items.reduce((sum, goods) => sum + Number(goods.count || 0), 0)
   const status = Number(order.status)
-
   const afterSale = order.return || {}
+
   const rejected = afterSale.resolution === 'rejected'
-
-  // 系统判责结论：只有严格 true 才算「商家责任」。false 与缺失都不给收尾入口
-  // —— 不能让买家靠提交把责任刷出来（CLAUDE.md「AI 调用失败的处理」同一原则）。
   const liable = afterSale.liable === true
-  // resolution 已写过说明这一单收尾过了，不能再给出按钮（resolveReturn 内会再拦一道）
-  const resolved = Boolean(afterSale.resolution)
+  const hasResolution = Boolean(afterSale.resolution)
+  const resolved = hasResolution
 
-  // 归档轮次数按**原始数组长度**算，而不是按 buildShipHistory 过滤后的长度 ——
-  // 轮次编号以库里的数组下标为准，过滤只影响「画不画」，不该改变「第几轮」。
+  // 复核：判定买家责任后允许一次，仍在 APPEAL_WINDOW_DAYS 天内
+  const appealAvailable = rejected &&
+    order.returnAppealUsed !== true &&
+    withinDays(afterSale.rejectedAt || afterSale.applyTime, APPEAL_WINDOW_DAYS)
+
+  const judgeDetail = buildJudgeDetail(afterSale.aiResult)
+
+  // 关闭信息（6 有多种成因，文案与后续处理都不同）
+  const closed = status === ORDER_STATUS.CLOSED
+  const closeType = String(order.closeType || '')
+  const closeReason = String(order.closeReason || order.cancelReason || '')
+
   const shipHistoryCount = Array.isArray(order.shipPhotoHistory) ? order.shipPhotoHistory.length : 0
   const currentShipCount = (order.shipPhotos || []).filter(Boolean).length
 
@@ -98,42 +107,49 @@ function decorateOrder(order) {
     addressText: formatAddressText(order.address),
 
     // ---- 商家发货照片（补发单会有多轮）----
-    // 商家发货照片分两处存，缺一不可：
-    //   shipPhotos       —— 最近一轮。shipOrder 每次提交都用新照片整体覆盖它
-    //   shipPhotoHistory —— 更早的每一轮。shipOrder 在覆盖前把旧的一轮归档进去
-    // 原来只读 shipPhotos，补发单就只看得见「一轮」；补发后的新一轮会覆盖旧值，
-    // 若页面又是从页面栈里恢复的旧实例，看到的就还是上一轮 —— 表现即「只能看到最早一次」。
     shipPhotos: order.shipPhotos || [],
     shipHistory: buildShipHistory(order.shipPhotoHistory),
-    // 发过几轮 = 归档轮次数 + 本次这一轮（shipPhotos 有图才算这一轮存在）
     shipRoundTotal: shipHistoryCount + (currentShipCount > 0 ? 1 : 0),
     shipCurrentRound: shipHistoryCount + 1,
-    // 只有发过两轮以上才打轮次标签：单轮是绝大多数情况，加了纯属噪音
     shipMultiRound: shipHistoryCount > 0,
 
     returnPhotos: afterSale.photos || [],
 
     // ---- 售后未通过横幅 ----
-    // liable=false 时订单已自动回退到 4「已完成」。必须让买家看到结论与理由，
-    // 否则订单会卡在售后中无人能处理（CLAUDE.md「售后判定约定」）。
     showRejectBanner: rejected,
     rejectReason: String(afterSale.reason || ''),
 
-    // ---- 按状态决定展示哪些按钮（放在这里算好，WXML 里不做逻辑）----
-    canConfirmShip: status === ORDER_STATUS.PENDING_CONFIRM_SHIP,
-    canConfirmReceipt: status === ORDER_STATUS.DELIVERING,
-    // 判定为终局结论后不再提供入口：applyReturn 内部也会拒绝，前端不该给出可点的按钮
-    canApplyReturn: (status === ORDER_STATUS.DELIVERING || status === ORDER_STATUS.FINISHED) && !rejected,
-    isAfterSale: status === ORDER_STATUS.AFTER_SALE,
+    // ---- 订单关闭（退款 / 拒收 / 取消 / 超时）----
+    showCloseBanner: closed,
+    closeTypeText: CLOSE_TYPE_TEXT[closeType] || '订单关闭',
+    closeReason,
+    refundAtText: formatTime(toDate(afterSale.refundAt)),
 
-    // ---- 售后收尾：申请退款 / 补发商品 ----
-    // 三个条件与 resolveReturn 的校验一一对应：状态=5、liable===true、resolution 未写过。
-    // 前端只按此渲染按钮，真正的准入一律以云函数为准（归属、状态、重复提交都在那边校验）。
+    // ---- 按钮显隐（WXML 里不做逻辑）----
+    canCancelOrder: status === ORDER_STATUS.PENDING_SHIP,
+    canConfirmReceipt: status === ORDER_STATUS.DELIVERING,
+    canReject: status === ORDER_STATUS.DELIVERING,
+
+    /*
+      申请售后 / 复核：
+        只有「已完成」能发起货损售后；
+        已选择退款或补发的单不再给入口（否则前端给按钮、后端必拒）；
+        被判买家责任且在复核期内时，按钮变成「申请复核」。
+    */
+    canApplyReturn: status === ORDER_STATUS.FINISHED && (!hasResolution || appealAvailable),
+    applyReturnText: rejected ? '申请复核' : '申请退货',
+    canAppeal: appealAvailable,
+
+    // ---- 售后收尾 ----
     canResolveReturn: status === ORDER_STATUS.AFTER_SALE && liable && !resolved,
-    // 判定为商家责任时把结论与理由展示出来，买家才知道底部那两个按钮因何出现。
-    // reason 与 rejectReason 是同一个库字段，只是两个分支的展示位置不同。
+    canCancelReturn: status === ORDER_STATUS.AFTER_SALE && !resolved,
     showJudgeCard: status === ORDER_STATUS.AFTER_SALE && liable,
-    liableReason: String(afterSale.reason || '')
+    liableReason: String(afterSale.reason || ''),
+
+    // 判责依据：售后中、售后未通过、以及已退款关闭的单都展示
+    judgeDetail,
+    showJudgeDetail: judgeDetail.hasData &&
+      (status === ORDER_STATUS.AFTER_SALE || rejected || (closed && closeType === 'refund'))
   }
 }
 
@@ -159,16 +175,8 @@ Page(guardPage(ROLE.BUYER, {
   },
 
   /**
-   * 回到本页时重拉一次订单。
-   *
-   * 为什么必须重拉：本页会长时间留在页面栈里（点照片预览、去 return-apply 申请售后、
-   * 选完补发再回来）。补发单的发货照片是商家在**另一台设备**上后传的，
-   * 本页 data 里那份是进页面时的快照，不重拉就永远是上一轮 —— 这正是
-   * 「商家第二次发货后买家看不到新照片」的直接原因。订单状态同理（售后中 -> 待发货等）。
-   *
-   * 首次进入时 onShow 紧跟在 onLoad 之后触发，两者会撞成两次请求，
-   * 因此用 hasLoadedOnce 跳过首次（order-manage / order-list 用的是同一套写法）。
-   * 正在提交时跳过：那次请求会把 submitting 期间刚 setData 的东西冲掉。
+   * 回到本页时重拉一次订单：确认收货、拒收、售后、撤回都会改状态；
+   * 补发单的发货照片也可能是商家在另一台设备上后传的。
    */
   onShow() {
     if (!this.hasLoadedOnce) {
@@ -206,7 +214,6 @@ Page(guardPage(ROLE.BUYER, {
         this.setData({ order: decorateOrder(result.order), loading: false })
         finish()
 
-        // 照片地址归一放在渲染之后异步做，不阻塞页面出现
         this.fillPhotoUrls()
       },
       fail: (err) => {
@@ -217,14 +224,7 @@ Page(guardPage(ROLE.BUYER, {
     })
   },
 
-  /**
-   * 把发货照片（本次 + 各历史轮次）与退货照片统一转成 <image> 能用的地址。
-   * 正式规范下数据库只存云存储 fileID，展示时要换临时链接；
-   * 开发期造的数据可能是网络占位图，由 toDisplayUrls 一并处理。
-   *
-   * 三处照片放进同一次 getTempFileURL 并发换完再 setData（urlMap 按原始值索引，
-   * 三处共用），而不是每处各换一次 —— 补发单可能有十几张图，分几次换会闪好几次。
-   */
+  /** 发货照片（本次 + 各历史轮次）与退货照片统一换临时链接 */
   fillPhotoUrls() {
     const order = this.data.order
     if (!order) return
@@ -256,69 +256,46 @@ Page(guardPage(ROLE.BUYER, {
     })
   },
 
-  /** 操作前的统一防抖：提交中或订单未加载完直接忽略 */
+  /** 操作前的统一防抖 */
   guard() {
     if (this.data.submitting) return false
     if (!this.data.order) return false
     return true
   },
 
-  /** 确认发货照片（2 待确认发货 -> 3 配送中） */
-  onConfirmShip() {
+  // ==================== 待发货：取消订单 ====================
+
+  /** 取消订单（1→6，商家发货前） */
+  onCancelOrder() {
     if (!this.guard()) return
 
     wx.showModal({
-      title: '确认发货',
-      content: '确认商家上传的发货照片无误？确认后订单进入「配送中」。',
-      success: (res) => {
-        if (!res.confirm) return
-        // pass 必须是布尔值：confirmShipment 用 typeof 判断，不传会被当成未提供
-        this.callAction('confirmShipment', { orderId: this.data.orderId, pass: true })
-      }
-    })
-  },
-
-  /**
-   * 驳回发货照片（停留在 2，商家重新拍照）
-   * 用 showModal 的 editable 输入原因，省掉一整套自定义弹层；
-   * 需要基础库 2.17.1+（开发者工具默认远高于此）。
-   */
-  onRejectShip() {
-    if (!this.guard()) return
-
-    wx.showModal({
-      title: '驳回发货照片',
+      title: '取消订单',
       editable: true,
-      placeholderText: '请说明问题，如：照片模糊 / 货物与订单不符',
+      placeholderText: '取消原因（选填）',
       success: (res) => {
         if (!res.confirm) return
 
         const reason = String(res.content || '').trim()
-        if (!reason) {
-          wx.showToast({ title: '请填写驳回原因', icon: 'none' })
-          return
-        }
         if (reason.length > REASON_MAX_LEN) {
           wx.showToast({ title: `原因最多 ${REASON_MAX_LEN} 字`, icon: 'none' })
           return
         }
 
-        this.callAction('confirmShipment', {
-          orderId: this.data.orderId,
-          pass: false,
-          reason
-        })
+        this.callAction('cancelOrderByBuyer', { orderId: this.data.orderId, reason }, { icon: 'none' })
       }
     })
   },
 
-  /** 确认收货（3 配送中 -> 4 已完成，云函数内会写入 receiveAt） */
+  // ==================== 配送中：拒收 / 确认收货 ====================
+
+  /** 确认收货（3→4，云函数内写入 receiveAt） */
   onConfirmReceipt() {
     if (!this.guard()) return
 
     wx.showModal({
       title: '确认收货',
-      content: '确认已收到货物？确认后订单完成，之后仍可发起售后。',
+      content: '确认已收到货物？确认后可对货损发起售后。',
       success: (res) => {
         if (!res.confirm) return
         this.callAction('confirmReceipt', { orderId: this.data.orderId })
@@ -327,49 +304,67 @@ Page(guardPage(ROLE.BUYER, {
   },
 
   /**
-   * 申请退货 —— 跳转到退货申请页。
-   *
-   * 不在这里直接调 applyReturn：该函数要求至少 1 张退货照片，
-   * 照片的拍摄与上传都在 return-apply 页完成（见 CLAUDE.md「售后判定约定」）。
-   * 判责完成后若判定为商家责任，订单回到本页停在「售后中」，
-   * 由这里底部的「申请退款 / 补发商品」做最后的收尾。
+   * 拒收（3→6）。
+   * 与「售后」分开：货还没签收，走不判责的短路径，订单直接关闭并回补库存。
    */
+  onRejectOrder() {
+    if (!this.guard()) return
+
+    wx.showModal({
+      title: '拒收订单',
+      editable: true,
+      placeholderText: '请填写拒收原因，如：包装破损 / 商品与描述不符',
+      success: (res) => {
+        if (!res.confirm) return
+
+        const reason = String(res.content || '').trim()
+        if (!reason) {
+          wx.showToast({ title: '请填写拒收原因', icon: 'none' })
+          return
+        }
+        if (reason.length > REASON_MAX_LEN) {
+          wx.showToast({ title: `原因最多 ${REASON_MAX_LEN} 字`, icon: 'none' })
+          return
+        }
+
+        this.callAction('rejectOrder', { orderId: this.data.orderId, reason }, { icon: 'none' })
+      }
+    })
+  },
+
+  // ==================== 已完成：申请售后 / 复核 ====================
+
+  /** 申请退货 / 复核 —— 跳退货申请页（照片与原因在那里填） */
   onApplyReturn() {
     wx.navigateTo({ url: `/sub-buyer/pages/return-apply/return-apply?id=${this.data.orderId}` })
   },
 
-  /**
-   * 售后中的兜底入口（跳 return-apply，那边的 canResolve 分支会给出退款 / 补发按钮）。
-   *
-   * 正常流程用不到：liable===true 时本页直接展示两个收尾按钮（见 canResolveReturn），
-   * 只有 status=5 却没拿到商家责任结论这种异常数据才落到这里。
-   * 保留它是因为「订单卡在售后中」比「多一个入口」糟得多。
-   */
-  onHandleReturn() {
-    wx.navigateTo({ url: `/sub-buyer/pages/return-apply/return-apply?id=${this.data.orderId}` })
+  // ==================== 售后中：退款 / 补发 / 撤回 ====================
+
+  /** 撤回售后：cancelReturn 把订单 5 售后中 -> 回退到 4 已完成 */
+  onCancelReturn() {
+    if (!this.guard()) return
+
+    wx.showModal({
+      title: '撤回售后申请',
+      content: '撤回后本次判责结论作废，订单回到「已完成」。确定撤回吗？',
+      success: (res) => {
+        if (!res.confirm) return
+        this.callAction('cancelReturn', { orderId: this.data.orderId }, { icon: 'none' })
+      }
+    })
   },
 
-  // ==================== 售后收尾：退款 / 补发商品 ====================
-
-  /** 申请退款：resolveReturn 把订单 5 售后中 -> 6 已关闭（终态，写 return.refundAt） */
+  /** 申请退款：resolveReturn 把订单 5 售后中 -> 6 已关闭（closeType=refund） */
   onRefund() {
     this.confirmResolve('refund', '申请退款', '退款后订单将关闭，无法再申请售后。确认继续？')
   },
 
-  /** 补发商品：resolveReturn 把订单 5 售后中 -> 1 待发货（累加 reshipCount，商家重新发货） */
+  /** 补发商品：resolveReturn 把订单 5 售后中 -> 1 待发货（会再扣一次库存） */
   onReship() {
     this.confirmResolve('reship', '补发商品', '商家将重新发货，订单回到「待发货」。确认继续？')
   },
 
-  /**
-   * 售后收尾统一入口：两个分支只差 resolution 取值，其余（防抖、确认框、调用、刷新）
-   * 完全一致，合并成一个方法，避免两处逻辑改一处漏一处。
-   *
-   * 为什么先弹确认框：两个分支都不可逆 —— 退款直接关单，补发要让商家重拍一轮发货照片。
-   * 本页其它不可逆操作（确认发货 / 确认收货 / 驳回重拍）也都是先弹确认框，保持一致。
-   *
-   * @param {string} resolution 'refund' 退款 / 'reship' 补发商品
-   */
   confirmResolve(resolution, title, content) {
     if (!this.guard()) return
 
@@ -378,8 +373,7 @@ Page(guardPage(ROLE.BUYER, {
       content,
       success: (res) => {
         if (!res.confirm) return
-        // icon 传 'none'：resolveReturn 返回的结论较长（如「已通知商家补发，订单重新进入待发货」），
-        // 带 success 图标时标题会被截到 7 个字以内，看不清到底办成了哪一件
+        // icon 传 'none'：云函数返回的结论较长，带 success 图标会被截断
         this.callAction(
           'resolveReturn',
           { orderId: this.data.orderId, resolution },
@@ -397,9 +391,6 @@ Page(guardPage(ROLE.BUYER, {
     const order = this.data.order
     if (!order) return
 
-    // 发货照片（本次 + 各历史轮次）与退货照片一起传入，便于左右滑动对比
-    // —— 判责看的就是「发货时什么样」与「退货时什么样」的对照，
-    // 补发单还要能滑到更早几轮，才看得出问题是不是重复出现。
     let urls = order.shipPhotos.slice()
     order.shipHistory.forEach((round) => {
       urls = urls.concat(round.photos)
@@ -412,16 +403,7 @@ Page(guardPage(ROLE.BUYER, {
 
   /**
    * 调云函数推进订单状态，成功后重新拉取订单。
-   * 重新拉取而不是就地改 status：状态与按钮的联动关系只在 decorateOrder 里维护一份，
-   * 就地改容易漏掉 receiveAt、return 子对象等由云函数写入的字段。
-   *
-   * @param {string} name 云函数名
-   * @param {object} data 入参
-   * @param {object} [options] 可选项
-   * @param {string} [options.icon] 成功提示的图标，默认 'success'。
-   *   带 success 图标的 toast 标题会被小程序截到 7 个字以内，云函数返回的结论稍长
-   *   （如 resolveReturn 的「已通知商家补发，订单重新进入待发货」）就会看不全，
-   *   这类调用传 'none'，让文案完整显示。
+   * 重新拉取而不是就地改 status：状态与按钮的联动只在 decorateOrder 里维护一份。
    */
   callAction(name, data, options) {
     const icon = (options && options.icon) || 'success'
@@ -429,9 +411,7 @@ Page(guardPage(ROLE.BUYER, {
     this.setData({ submitting: true })
     wx.showLoading({ title: '处理中…', mask: true })
 
-    // 收尾统一走这里：必须**先关 loading 再弹提示** —— showLoading 与 showToast
-    // 用的是同一个浮层，反过来（把 hideLoading 放在 complete 里）会把刚弹出的提示
-    // 一起收走，用户看不到任何结果。return-apply 页记录的是同一条规矩。
+    // 先关 loading 再弹提示：两者用同一个浮层，反过来会把提示一起收走
     const finish = () => {
       wx.hideLoading()
       this.setData({ submitting: false })
@@ -445,7 +425,7 @@ Page(guardPage(ROLE.BUYER, {
 
         const result = res.result || {}
         if (result.code !== 0) {
-          // 失败原因原样透出：越权、状态不符、重复提交等都靠云函数返回的 msg 区分
+          // 失败原因原样透出：越权、状态不符、库存不足等靠云函数返回的 msg 区分
           wx.showToast({ title: result.msg || '操作失败', icon: 'none' })
           return
         }

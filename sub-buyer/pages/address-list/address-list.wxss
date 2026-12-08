@@ -1,0 +1,77 @@
+/* sub-buyer/pages/address-list/address-list.wxss
+ * 卡片 / 表单 / 按钮等通用样式来自买家端共享样式（与下单页同一套原子件）。 */
+@import "../../styles/common.wxss";
+
+.page {
+  padding: 24rpx 24rpx 40rpx;
+}
+
+/* ==================== 地址卡片 ==================== */
+.addr-card {
+  position: relative;
+}
+
+.addr-head {
+  display: flex;
+  align-items: center;
+}
+
+.addr-name {
+  font-size: 30rpx;
+  font-weight: 600;
+  color: #333;
+  margin-right: 20rpx;
+}
+
+.addr-phone {
+  font-size: 26rpx;
+  color: #666;
+  flex: 1;
+}
+
+.addr-text {
+  margin-top: 12rpx;
+  font-size: 26rpx;
+  color: #666;
+  line-height: 1.6;
+}
+
+.addr-ops {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 16rpx;
+  padding-top: 16rpx;
+  border-top: 2rpx solid #f7f7f7;
+}
+
+.addr-ops .link {
+  margin-left: 32rpx;
+}
+
+/* 删除是破坏性操作，跟「编辑」区分开 */
+.link-danger {
+  color: #e64340;
+}
+
+/* ==================== 新增按钮 ==================== */
+.add-btn {
+  margin-top: 24rpx;
+}
+
+/* ==================== 表单 ==================== */
+.form-row-last {
+  border-bottom: none;
+}
+
+.form-ops {
+  display: flex;
+  margin-top: 24rpx;
+}
+
+.form-ops .btn {
+  flex: 1;
+}
+
+.form-ops .btn + .btn {
+  margin-left: 20rpx;
+}

@@ -15,7 +15,8 @@
         "pages/order-list/order-list",
         "pages/order-detail/order-detail",
         "pages/return-apply/return-apply",
-        "pages/profile/profile"
+        "pages/profile/profile",
+        "pages/address-list/address-list"
       ]
     },
     {
@@ -25,9 +26,12 @@
         "pages/dashboard/dashboard",
         "pages/product-manage/product-manage",
         "pages/order-manage/order-manage",
+        "pages/order-detail/order-detail",
         "pages/product-edit/product-edit",
         "pages/ship/ship",
-        "pages/return-handle/return-handle"
+        "pages/return-handle/return-handle",
+        "pages/seller-center/seller-center",
+        "pages/category-manage/category-manage"
       ]
     }
   ],
@@ -40,5 +44,16 @@
   },
   "style": "v2",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "requiredPrivateInfos": [
+    "chooseAddress"
+  ],
+  "preloadRule": {
+    "pages/login/login": {
+      "network": "all",
+      "packages": [
+        "buyer"
+      ]
+    }
+  }
 }

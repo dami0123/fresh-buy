@@ -1,16 +1,42 @@
 <!-- sub-buyer/pages/home/home.wxml -->
 <view class="page">
 
-  <!-- 分类横向滚动 -->
+  <!-- 搜索栏：输入防抖 400ms，回车立即查（见 home.js 的 onSearchInput） -->
+  <view class="search-bar">
+    <text class="search-icon">🔍</text>
+    <input
+      class="search-input"
+      value="{{keyword}}"
+      placeholder="搜生鲜，如：西红柿"
+      placeholder-class="search-placeholder"
+      confirm-type="search"
+      bindinput="onSearchInput"
+      bindconfirm="onSearchConfirm"
+    />
+    <text class="search-clear" wx:if="{{keyword}}" bindtap="onClearKeyword">✕</text>
+  </view>
+
+  <!-- 分类横向滚动（分类来自 categories 集合，失败时用内置分类兜底） -->
   <scroll-view class="category-bar" scroll-x enable-flex>
     <view
       wx:for="{{categories}}"
-      wx:key="id"
-      class="category-item {{activeCategory === item.id ? 'active' : ''}}"
-      data-id="{{item.id}}"
+      wx:key="key"
+      class="category-item {{activeCategory === item.key ? 'active' : ''}}"
+      data-key="{{item.key}}"
       bindtap="onCategoryTap"
     >{{item.name}}</view>
   </scroll-view>
+
+  <!-- 排序：最新 / 价格升 / 价格降（与 getProducts 的 sort 参数对应） -->
+  <view class="sort-bar">
+    <view
+      wx:for="{{sortOptions}}"
+      wx:key="key"
+      class="sort-item {{activeSort === item.key ? 'active' : ''}}"
+      data-sort="{{item.key}}"
+      bindtap="onSortTap"
+    >{{item.label}}</view>
+  </view>
 
   <!-- 商品网格 -->
   <view class="product-grid">
@@ -22,17 +48,21 @@
       bindtap="onProductTap"
     >
       <image class="product-cover" src="{{item.cover}}" mode="aspectFill" lazy-load />
+      <!-- 售罄角标：不隐藏商品（用户可能想看看），但一眼能看出买不了 -->
+      <text class="sold-out" wx:if="{{item.soldOut}}">已售罄</text>
       <view class="product-name">{{item.name}}</view>
       <view class="product-bottom">
         <text class="price">¥{{item.priceText}}</text>
-        <text class="stock">库存 {{item.stock}}</text>
+        <text class="stock {{item.soldOut ? 'is-sold-out-text' : ''}}">
+          {{item.soldOut ? '售罄' : '库存 ' + item.stock}}
+        </text>
       </view>
     </view>
   </view>
 
   <!-- 状态提示 -->
   <view class="empty" wx:if="{{!loading && products.length === 0}}">
-    {{error || '暂无商品'}}
+    {{error || (keyword ? '没有搜到相关商品' : '暂无商品')}}
   </view>
   <view class="loading" wx:if="{{loading}}">加载中…</view>
   <view class="loading" wx:elif="{{!hasMore && products.length > 0}}">没有更多了</view>

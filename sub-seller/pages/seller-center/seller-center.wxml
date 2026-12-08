@@ -1,0 +1,60 @@
+<!-- sub-seller/pages/seller-center/seller-center.wxml —— 商家端个人中心
+     结构与买家端 sub-buyer/pages/profile/profile.wxml 一一对应
+     （账号卡片 + 功能入口 + 退出登录），两端视觉统一。 -->
+<view class="page">
+
+  <!-- ==================== 账号信息 ==================== -->
+  <view class="card profile-head">
+    <view class="avatar">👤</view>
+    <view class="profile-info">
+      <view class="profile-name">{{displayName}}</view>
+      <view class="profile-phone">{{phone || '未设置手机号'}}</view>
+    </view>
+    <text class="status status-done" wx:if="{{roleText}}">{{roleText}}</text>
+  </view>
+
+  <!-- ==================== 功能入口 ====================
+       与底部 tab 指向同样的页面：大屏上 tab 不如列表入口显眼，
+       这里保留一份，也让「个人中心」这一页本身有内容可操作。 -->
+  <view class="card">
+    <view class="card-title">店铺管理</view>
+
+    <view class="entry" data-url="/sub-seller/pages/product-manage/product-manage" bindtap="onEntryTap">
+      <text class="entry-label">商品管理</text>
+      <text class="entry-arrow">›</text>
+    </view>
+
+    <view class="entry" data-url="/sub-seller/pages/order-manage/order-manage" bindtap="onEntryTap">
+      <text class="entry-label">订单管理</text>
+      <text class="entry-arrow">›</text>
+    </view>
+
+    <view class="entry" data-url="/sub-seller/pages/order-manage/order-manage?status=5" bindtap="onEntryTap">
+      <text class="entry-label">售后中订单</text>
+      <text class="entry-note">查看判责结论</text>
+    </view>
+
+    <view class="entry" data-url="/sub-seller/pages/category-manage/category-manage" bindtap="onEntryTap">
+      <text class="entry-label">分类管理</text>
+      <text class="entry-arrow">›</text>
+    </view>
+
+    <view class="entry entry-last">
+      <text class="entry-label">关于 FreshBuy</text>
+      <text class="entry-note">课程项目 · 无支付环节</text>
+    </view>
+  </view>
+
+  <!-- ==================== 退出登录 ==================== -->
+  <view class="card">
+    <view class="entry entry-last" bindtap="onLogout">
+      <text class="entry-label entry-danger">退出登录 / 切换账号</text>
+      <text class="entry-arrow">›</text>
+    </view>
+  </view>
+
+  <!-- 底部导航（自定义组件，见 sub-seller/components/bottom-nav）
+       组件自带 100rpx 占位块，本页不需要再补 padding-bottom。 -->
+  <bottom-nav current="center" />
+
+</view>

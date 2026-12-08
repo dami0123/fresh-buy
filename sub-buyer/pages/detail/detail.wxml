@@ -16,7 +16,9 @@
     <view class="card info">
       <view class="price-row">
         <text class="price price-lg">¥{{product.priceText}}</text>
-        <text class="stock">库存 {{product.stock}}</text>
+        <text class="stock {{soldOut ? 'is-sold-out-text' : ''}}">
+          {{soldOut ? '已售罄' : '库存 ' + product.stock}}
+        </text>
       </view>
       <view class="name">{{product.name}}</view>
       <view class="category" wx:if="{{product.category}}">分类：{{product.category}}</view>
@@ -38,11 +40,12 @@
         合计 <text class="price">¥{{totalText}}</text>
       </view>
       <view class="footer-btns">
-        <button class="btn btn-plain" bindtap="addCart">加入购物车</button>
-        <button class="btn btn-primary" bindtap="onBuyNow" disabled="{{submitting}}">立即购买</button>
+        <button class="btn btn-plain" bindtap="addCart" disabled="{{soldOut}}">加入购物车</button>
+        <button class="btn btn-primary" bindtap="onBuyNow" disabled="{{submitting || soldOut}}">立即购买</button>
       </view>
     </view>
     <view class="footer-placeholder"></view>
+    <view class="hint" wx:if="{{soldOut}}">该商品已售罄，暂时无法下单。</view>
   </block>
 
 </view>

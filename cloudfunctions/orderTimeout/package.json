@@ -1,0 +1,9 @@
+{
+  "name": "orderTimeout",
+  "version": "1.0.0",
+  "description": "FreshBuy 订单超时兜底：待发货超时关闭、配送中超时自动确认收货（定时触发）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

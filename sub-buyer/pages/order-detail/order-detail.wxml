@@ -1,4 +1,5 @@
-<!-- sub-buyer/pages/order-detail/order-detail.wxml —— 订单详情 -->
+<!-- sub-buyer/pages/order-detail/order-detail.wxml —— 订单详情
+     2026-12 状态机：1 待发货 / 3 配送中 / 4 已完成 / 5 售后中 / 6 已关闭（2 已废弃）。 -->
 <view class="page">
 
   <view class="empty" wx:if="{{error}}">{{error}}</view>
@@ -21,26 +22,60 @@
       </view>
     </view>
 
-    <!-- ==================== 售后未通过 ====================
-         判定为非商家责任时订单已自动回退到「已完成」，
-         必须把结论与理由展示出来，否则买家不知道售后已被系统驳回。 -->
+    <!-- ==================== 售后未通过 ==================== -->
     <view class="card reject-banner" wx:if="{{order.showRejectBanner}}">
       <view class="reject-title">售后未通过</view>
       <view class="reject-text">
         系统鉴别结论：{{order.rejectReason || '该损坏非商家发货时造成'}}。
-        订单已恢复为「已完成」，本结论为终局判定。
+        订单已恢复为「已完成」，本次结论为终局判定。
       </view>
+      <view class="hint" wx:if="{{order.canAppeal}}">对结论有异议可以点底部「申请复核」，每单限一次。</view>
     </view>
 
-    <!-- ==================== 系统判责结果 ====================
-         订单停在「售后中」说明系统已判定为商家责任，接下来该买家在退款 / 补发商品之间二选一
-         （按钮在底部操作栏）。把结论与理由展示出来，买家才知道那两个按钮因何出现。
-         判定为非商家责任的情形由上方 reject-banner 承载，两者互斥（liable 只有真假两态）。 -->
+    <!-- ==================== 订单已关闭 ====================
+         6 有多种成因（退款 / 拒收 / 商家取消 / 买家取消 / 超时），
+         按 closeType 显示对应标题，避免所有关闭都长得一样。 -->
+    <view class="card reject-banner" wx:if="{{order.showCloseBanner}}">
+      <view class="reject-title">{{order.closeTypeText}}</view>
+      <view class="reject-text" wx:if="{{order.closeReason}}">{{order.closeReason}}</view>
+      <view class="reject-text" wx:if="{{order.refundAtText}}">退款时间：{{order.refundAtText}}</view>
+      <view class="hint" wx:if="{{order.closeTypeText === '售后退款'}}">退款已完成，订单关闭。</view>
+    </view>
+
+    <!-- ==================== 系统判责结果（售后中） ==================== -->
     <view class="card judge-card" wx:if="{{order.showJudgeCard}}">
       <view class="card-title">系统判责结果</view>
       <view class="judge-badge liable-yes">判定为商家责任</view>
       <view class="judge-reason" wx:if="{{order.liableReason}}">{{order.liableReason}}</view>
       <view class="hint">判定由系统自动完成，结论为终局判定。请选择处理方式，提交后不可更改。</view>
+      <view class="hint" wx:if="{{order.canCancelReturn}}">如果只是误提交，可以点底部「撤回售后」把本次申请作废。</view>
+    </view>
+
+    <!-- ==================== 判责依据（四个维度） ==================== -->
+    <view class="card" wx:if="{{order.showJudgeDetail}}">
+      <view class="card-title">判责依据</view>
+
+      <view class="judge-row">
+        <text class="judge-label">图片真伪</text>
+        <text class="{{order.judgeDetail.isAIGenerated ? 'judge-bad' : 'judge-good'}}">
+          {{order.judgeDetail.isAIGenerated ? '疑似 AI 生成 / 伪造' : '未发现伪造'}}
+        </text>
+      </view>
+
+      <view class="judge-row">
+        <text class="judge-label">商品一致性</text>
+        <text class="{{order.judgeDetail.isSameProduct ? 'judge-good' : 'judge-bad'}}">
+          {{order.judgeDetail.isSameProduct ? '与发货图一致' : '与发货图不一致'}}
+        </text>
+      </view>
+
+      <view class="judge-row" wx:if="{{order.judgeDetail.damageText}}">
+        <text class="judge-label">损坏成因</text>
+        <text>{{order.judgeDetail.damageText}}</text>
+      </view>
+
+      <view class="hint" wx:if="{{order.judgeDetail.conflict}}">{{order.judgeDetail.conflict}}</view>
+      <view class="hint">以上为系统自动比对发货照片与退货照片得出的结论，不可人工改判。</view>
     </view>
 
     <!-- ==================== 收货地址（下单时的快照） ==================== -->
@@ -50,13 +85,7 @@
       <view class="addr-text">{{order.addressText}}</view>
     </view>
 
-    <!-- ==================== 商家发货照片（补发单有多轮）====================
-         商家发过好几轮时，两块数据都要渲染，缺一不可：
-           shipPhotos   —— 最近一轮。shipOrder 每次提交都用新照片整体覆盖它
-           shipHistory  —— 更早的每一轮。shipOrder 在覆盖前把旧的一轮归档进来
-         「本次」排在最前：买家最需要确认的是这次发的是什么；历史轮次由新到旧跟在后面，
-         便于看出同一问题是否重复出现。
-         轮次标签只在发过两轮以上时出现，单轮保持原来的极简样子。 -->
+    <!-- ==================== 商家发货照片 ==================== -->
     <view class="card" wx:if="{{order.shipPhotos.length > 0 || order.shipHistory.length > 0}}">
       <view class="card-title">商家发货照片</view>
 
@@ -77,7 +106,6 @@
         </view>
       </block>
 
-      <!-- 历史轮次：js 已按由新到旧排好 -->
       <block wx:for="{{order.shipHistory}}" wx:for-item="round" wx:key="round">
         <view class="hint">
           第 {{round.round}} 轮发货（{{round.photos.length}} 张）
@@ -96,9 +124,7 @@
         </view>
       </block>
 
-      <view class="hint" wx:if="{{order.shipRejectReason}}">
-        上次驳回原因：{{order.shipRejectReason}}
-      </view>
+      <view class="hint" wx:if="{{order.shipRejectReason}}">上次驳回原因：{{order.shipRejectReason}}</view>
     </view>
 
     <!-- ==================== 退货照片 ==================== -->
@@ -146,33 +172,29 @@
     <view class="hint">本项目无支付环节，订单金额仅为记录值。</view>
 
     <!-- ==================== 底部操作栏 ====================
-         按钮按状态动态出现，逻辑已在 js 的 decorateOrder 里算成布尔量。 -->
+         按钮按状态动态出现，逻辑已在 js 的 decorateOrder 里算成布尔量。
+         售后中会同时出现三个按钮（退款 / 补发 / 撤回），此时左侧合计让位。 -->
     <view class="bar-placeholder"></view>
     <view class="bar">
-      <view class="bar-total">
+      <view class="bar-total" wx:if="{{!order.canCancelReturn}}">
         合计 <text class="price price-lg">¥{{order.totalText}}</text>
       </view>
 
-      <!-- 2 待确认发货：驳回重拍 / 确认发货 -->
+      <!-- 1 待发货：买家取消 -->
       <button
         class="btn btn-plain btn-sm"
-        wx:if="{{order.canConfirmShip}}"
-        bindtap="onRejectShip"
+        wx:if="{{order.canCancelOrder}}"
+        bindtap="onCancelOrder"
         disabled="{{submitting}}"
-      >驳回重拍</button>
-      <button
-        class="btn btn-primary btn-sm"
-        wx:if="{{order.canConfirmShip}}"
-        bindtap="onConfirmShip"
-        disabled="{{submitting}}"
-      >确认发货</button>
+      >取消订单</button>
 
-      <!-- 3 配送中：申请退货 / 确认收货 -->
+      <!-- 3 配送中：拒收 / 确认收货 -->
       <button
         class="btn btn-plain btn-sm"
-        wx:if="{{order.canConfirmReceipt && order.canApplyReturn}}"
-        bindtap="onApplyReturn"
-      >申请退货</button>
+        wx:if="{{order.canReject}}"
+        bindtap="onRejectOrder"
+        disabled="{{submitting}}"
+      >拒收</button>
       <button
         class="btn btn-primary btn-sm"
         wx:if="{{order.canConfirmReceipt}}"
@@ -180,15 +202,15 @@
         disabled="{{submitting}}"
       >确认收货</button>
 
-      <!-- 4 已完成：仅申请退货（售后未通过后不再提供入口） -->
+      <!-- 4 已完成：申请退货 / 申请复核 -->
       <button
         class="btn btn-plain btn-sm"
-        wx:if="{{!order.canConfirmReceipt && order.canApplyReturn}}"
+        wx:if="{{order.canApplyReturn}}"
         bindtap="onApplyReturn"
-      >申请退货</button>
+        disabled="{{submitting}}"
+      >{{order.applyReturnText}}</button>
 
-      <!-- 5 售后中 + 判定为商家责任：买家二选一，售后到此收尾（调 resolveReturn）
-           退款会关单（终态），补发会让订单回到待发货、商家重新发货，两者都不可逆 -->
+      <!-- 5 售后中 + 判定商家责任：退款 / 补发；未选择前可撤回 -->
       <button
         class="btn btn-primary btn-sm"
         wx:if="{{order.canResolveReturn}}"
@@ -201,13 +223,12 @@
         bindtap="onReship"
         disabled="{{submitting}}"
       >补发商品</button>
-
-      <!-- 5 售后中但没拿到商家责任结论：异常数据的兜底入口，正常流程不会出现 -->
       <button
-        class="btn btn-primary btn-sm"
-        wx:if="{{order.isAfterSale && !order.canResolveReturn}}"
-        bindtap="onHandleReturn"
-      >处理售后</button>
+        class="btn btn-plain btn-sm"
+        wx:if="{{order.canCancelReturn}}"
+        bindtap="onCancelReturn"
+        disabled="{{submitting}}"
+      >撤回售后</button>
     </view>
 
   </block>

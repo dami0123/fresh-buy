@@ -1,4 +1,166 @@
-<!-- sub-seller/pages/return-handle/return-handle.wxml —— 售后查看（空骨架，待同伴 B 填充；本页只读） -->
+<!-- sub-seller/pages/return-handle/return-handle.wxml —— 售后详情（只读）
+     本页没有任何写操作按钮：判责由系统自动完成，商家只能查看。 -->
 <view class="page">
-  <view class="placeholder">售后处理 · 待实现</view>
+
+  <view class="empty" wx:if="{{error}}">{{error}}</view>
+  <view class="loading" wx:elif="{{loading}}">加载中…</view>
+
+  <block wx:elif="{{order}}">
+
+    <!-- ==================== 订单摘要 ==================== -->
+    <view class="card">
+      <view class="detail-status">
+        <text class="status status-{{order.statusTheme}}">{{order.statusText}}</text>
+      </view>
+      <view class="meta-row">
+        <text class="label">订单编号</text>
+        <text selectable>{{order.orderNo}}</text>
+      </view>
+      <view class="meta-row">
+        <text class="label">申请次数</text>
+        <text>{{order.applyCount || 1}} 次{{order.appealUsed ? '（已使用复核）' : ''}}</text>
+      </view>
+    </view>
+
+    <!-- ==================== 没有售后记录 ====================
+         正常从订单详情进入不会走到这里；直接打开本页时给出明确空态。 -->
+    <view class="card" wx:if="{{!order.hasAfterSale}}">
+      <view class="card-title">售后信息</view>
+      <view class="hint">该订单没有售后记录。</view>
+    </view>
+
+    <!-- ==================== 判责结论 ==================== -->
+    <view class="card">
+      <view class="card-title">
+        <text>系统判责结论</text>
+        <text class="status status-{{order.badgeTheme}}">{{order.badgeText}}</text>
+      </view>
+
+      <view class="judge-row" wx:if="{{order.applyReason}}">
+        <text class="judge-label">买家申请原因</text>
+        <text class="judge-value">{{order.applyReason}}</text>
+      </view>
+
+      <view class="judge-row" wx:if="{{order.reason}}">
+        <text class="judge-label">判定理由</text>
+        <text class="judge-value">{{order.reason}}</text>
+      </view>
+
+      <view class="judge-row">
+        <text class="judge-label">处理方式</text>
+        <text class="judge-value">{{order.resolutionText}}</text>
+      </view>
+
+      <view class="hint">判定由系统自动完成，结论为终局判定，商家端不提供改判或退款操作。</view>
+    </view>
+
+    <!-- ==================== 判责依据（四个维度） ==================== -->
+    <view class="card" wx:if="{{order.showJudgeDetail}}">
+      <view class="card-title">判责依据</view>
+
+      <view class="judge-row">
+        <text class="judge-label">图片真伪</text>
+        <text class="{{order.judgeDetail.isAIGenerated ? 'judge-bad' : 'judge-good'}}">
+          {{order.judgeDetail.isAIGenerated ? '疑似 AI 生成 / 伪造' : '未发现伪造'}}
+        </text>
+      </view>
+
+      <view class="judge-row">
+        <text class="judge-label">商品一致性</text>
+        <text class="{{order.judgeDetail.isSameProduct ? 'judge-good' : 'judge-bad'}}">
+          {{order.judgeDetail.isSameProduct ? '与发货图一致' : '与发货图不一致'}}
+        </text>
+      </view>
+
+      <view class="judge-row" wx:if="{{order.judgeDetail.damageText}}">
+        <text class="judge-label">损坏成因</text>
+        <text class="judge-value">{{order.judgeDetail.damageText}}</text>
+      </view>
+
+      <view class="hint" wx:if="{{order.judgeDetail.conflict}}">{{order.judgeDetail.conflict}}</view>
+    </view>
+
+    <!-- ==================== 照片对照 ====================
+         判责看的是「发货时什么样」与「退货时什么样」的对比，
+         两组分开列，商家一眼能对上。 -->
+    <view class="card" wx:if="{{order.returnPhotos.length > 0}}">
+      <view class="card-title">买家退货照片</view>
+      <view class="photo-grid">
+        <image
+          class="photo"
+          wx:for="{{order.returnPhotos}}"
+          wx:key="*this"
+          src="{{item}}"
+          mode="aspectFill"
+          data-src="{{item}}"
+          data-group="return"
+          bindtap="onPreview"
+        />
+      </view>
+    </view>
+
+    <view class="card" wx:if="{{order.shipPhotos.length > 0 || order.shipHistory.length > 0}}">
+      <view class="card-title">商家发货照片（对照基准）</view>
+
+      <block wx:if="{{order.shipPhotos.length > 0}}">
+        <view class="hint" wx:if="{{order.shipHistory.length > 0}}">本轮（共 {{order.shipPhotos.length}} 张）</view>
+        <view class="photo-grid">
+          <image
+            class="photo"
+            wx:for="{{order.shipPhotos}}"
+            wx:key="*this"
+            src="{{item}}"
+            mode="aspectFill"
+            data-src="{{item}}"
+            data-group="ship"
+            bindtap="onPreview"
+          />
+        </view>
+      </block>
+
+      <block wx:for="{{order.shipHistory}}" wx:for-item="round" wx:for-index="roundIndex" wx:key="round">
+        <view class="hint">
+          第 {{round.round}} 轮发货（{{round.photos.length}} 张）
+          <block wx:if="{{round.archivedAtText}}">· 归档于 {{round.archivedAtText}}</block>
+        </view>
+        <view class="photo-grid">
+          <image
+            class="photo"
+            wx:for="{{round.photos}}"
+            wx:key="*this"
+            src="{{item}}"
+            mode="aspectFill"
+            data-src="{{item}}"
+            data-group="history"
+            data-round="{{roundIndex}}"
+            bindtap="onPreview"
+          />
+        </view>
+      </block>
+    </view>
+
+    <!-- ==================== 处理记录 ==================== -->
+    <view class="card">
+      <view class="card-title">处理记录</view>
+      <view class="meta-row" wx:if="{{order.applyTimeText}}">
+        <text class="label">申请时间</text>
+        <text>{{order.applyTimeText}}</text>
+      </view>
+      <view class="meta-row" wx:if="{{order.rejectedAtText}}">
+        <text class="label">判定时间</text>
+        <text>{{order.rejectedAtText}}</text>
+      </view>
+      <view class="meta-row" wx:if="{{order.refundAtText}}">
+        <text class="label">退款时间</text>
+        <text>{{order.refundAtText}}</text>
+      </view>
+      <view class="meta-row" wx:if="{{order.reshipAtText}}">
+        <text class="label">补发确认</text>
+        <text>{{order.reshipAtText}}</text>
+      </view>
+      <view class="hint" wx:if="{{!order.applyTimeText}}">该订单没有完整的时间记录（历史数据）。</view>
+    </view>
+
+  </block>
+
 </view>

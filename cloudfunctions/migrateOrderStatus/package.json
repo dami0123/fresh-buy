@@ -1,0 +1,9 @@
+{
+  "name": "migrateOrderStatus",
+  "version": "1.0.0",
+  "description": "开发期脚本：订单状态机重构后的存量迁移（2→3、补 closeType）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -1,44 +1,141 @@
-<!-- sub-seller/pages/order-manage/order-manage.wxml -->
+<!-- sub-seller/pages/order-manage/order-manage.wxml —— 商家订单管理 -->
 <view class="page">
 
-  <!-- 状态筛选 -->
-  <view class="tabs">
+  <!-- ==================== 搜索 + 筛选入口 ==================== -->
+  <view class="search-bar">
+    <text class="search-icon">🔍</text>
+    <input
+      class="search-input"
+      value="{{keyword}}"
+      placeholder="搜订单号 / 收货人 / 电话"
+      placeholder-class="search-placeholder"
+      confirm-type="search"
+      bindinput="onSearchInput"
+      bindconfirm="onSearchConfirm"
+    />
+    <text class="search-clear" wx:if="{{keyword}}" bindtap="onClearKeyword">✕</text>
+    <text class="filter-toggle {{filterOpen ? 'active' : ''}}" bindtap="onToggleFilter">
+      筛选<text class="filter-dot" wx:if="{{filterActive}}"></text>
+    </text>
+  </view>
+
+  <!-- ==================== 日期筛选面板 ==================== -->
+  <view class="filter-panel" wx:if="{{filterOpen}}">
+    <view class="filter-row">
+      <text class="filter-label">开始日期</text>
+      <picker mode="date" value="{{dateFrom}}" bindchange="onDateFromChange">
+        <view class="filter-value {{dateFrom ? '' : 'is-placeholder'}}">{{dateFrom || '不限'}}</view>
+      </picker>
+    </view>
+    <view class="filter-row">
+      <text class="filter-label">结束日期</text>
+      <picker mode="date" value="{{dateTo}}" bindchange="onDateToChange">
+        <view class="filter-value {{dateTo ? '' : 'is-placeholder'}}">{{dateTo || '不限'}}</view>
+      </picker>
+    </view>
+    <view class="filter-ops">
+      <text class="link" bindtap="onResetDate">清空日期</text>
+    </view>
+  </view>
+
+  <!-- ==================== 状态筛选（带角标） ====================
+       用 scroll-view 而非普通 view：7 个标签在 750rpx 宽度下会溢出。 -->
+  <scroll-view class="chip-bar" scroll-x enable-flex>
     <view
       wx:for="{{tabs}}"
-      wx:key="name"
-      class="tab {{activeStatus === item.status ? 'active' : ''}}"
+      wx:key="status"
+      class="chip {{activeStatus === item.status ? 'active' : ''}}"
       data-status="{{item.status}}"
       bindtap="onTabTap"
-    >{{item.name}}</view>
-  </view>
-
-  <!-- 订单列表 -->
-  <view class="card order" wx:for="{{orders}}" wx:key="_id">
-    <view class="order-head">
-      <text class="order-no">{{item.orderNo}}</text>
-      <text class="status status-{{item.statusTheme}}">{{item.statusText}}</text>
+    >
+      {{item.name}}<text class="chip-badge" wx:if="{{item.count > 0}}">{{item.count > 99 ? '99+' : item.count}}</text>
     </view>
+  </scroll-view>
 
-    <view class="order-items">
-      <view class="order-item" wx:for="{{item.items}}" wx:for-item="goods" wx:key="productId">
-        <text class="goods-name">{{goods.name}}</text>
-        <text class="goods-count">×{{goods.count}}</text>
+  <!-- ==================== 订单列表 ==================== -->
+  <block wx:if="{{orders.length > 0}}">
+    <view class="card order" wx:for="{{orders}}" wx:key="_id">
+
+      <view class="order-head">
+        <text class="order-no">订单号 {{item.orderNo}}</text>
+        <text class="status status-{{item.statusTheme}}">{{item.statusText}}</text>
       </view>
+
+      <view
+        class="goods {{index === item.items.length - 1 ? 'last' : ''}}"
+        wx:for="{{item.items}}"
+        wx:for-item="goods"
+        wx:key="productId"
+      >
+        <image class="goods-cover" src="{{goods.image}}" mode="aspectFill" lazy-load />
+        <view class="goods-main">
+          <view class="goods-name">{{goods.name}}</view>
+          <view class="goods-meta">
+            <text class="price">¥{{goods.priceText}}</text>
+            <text class="goods-count">×{{goods.count}}</text>
+          </view>
+        </view>
+        <text class="goods-subtotal">¥{{goods.subtotalText}}</text>
+      </view>
+
+      <!-- 买家驳回原因（仅旧流程的 status=2 老订单会有，新订单不再产生） -->
+      <view class="reject-note" wx:if="{{item.status === 2 && item.shipRejectReason}}">
+        <text class="reject-label">旧流程驳回</text>
+        <text class="reject-text">{{item.shipRejectReason}}</text>
+      </view>
+
+      <!-- 关闭原因：退款 / 拒收 / 商家取消 / 买家取消 / 超时 -->
+      <view class="cancel-note" wx:if="{{item.status === 6 && item.closeReason}}">
+        <text class="cancel-label">{{item.closeTypeText || '关闭原因'}}</text>
+        <text class="cancel-text">{{item.closeReason}}</text>
+      </view>
+
+      <view class="order-foot">
+        <view class="order-meta">
+          <text class="order-time">{{item.createTimeText}}</text>
+          <text class="order-total">
+            共 {{item.totalCount}} 件，合计 <text class="price">¥{{item.totalText}}</text>
+          </text>
+        </view>
+        <view class="order-btns">
+          <button
+            class="btn btn-plain btn-sm"
+            data-id="{{item._id}}"
+            catchtap="onDetail"
+          >查看详情</button>
+          <button
+            wx:if="{{item.canCancel}}"
+            class="btn btn-danger btn-sm"
+            data-id="{{item._id}}"
+            catchtap="onCancelOrder"
+            disabled="{{cancelingId === item._id}}"
+          >缺货取消</button>
+          <button
+            wx:if="{{item.canShip}}"
+            class="btn btn-primary btn-sm"
+            data-id="{{item._id}}"
+            catchtap="onShip"
+          >{{item.shipBtnText}}</button>
+        </view>
+      </view>
+
     </view>
 
-    <view class="order-foot">
-      <text class="order-time">{{item.createTimeText}}</text>
-      <text class="order-total">共 {{item.count}} 件 合计 <text class="price">¥{{item.totalPriceText}}</text></text>
-    </view>
+    <view class="loading" wx:if="{{loadingMore}}">加载中…</view>
+    <view class="loading" wx:elif="{{!hasMore}}">没有更多了</view>
+  </block>
 
-    <view class="order-ops" wx:if="{{item.canShip}}">
-      <button class="btn btn-primary" data-id="{{item._id}}" bindtap="onShip" disabled="{{shipping}}">发货</button>
-    </view>
+  <!-- ==================== 空态 / 加载态 / 错误 ==================== -->
+  <view class="empty" wx:elif="{{loading}}">加载中…</view>
+
+  <view class="empty" wx:elif="{{error}}">{{error}}</view>
+
+  <view class="empty" wx:else>
+    <view class="empty-icon">📦</view>
+    <view>{{filterActive ? '没有符合筛选条件的订单' : emptyText}}</view>
   </view>
 
-  <!-- 状态提示 -->
-  <view class="empty" wx:if="{{!loading && orders.length === 0}}">{{error || '暂无订单'}}</view>
-  <view class="loading" wx:if="{{loading}}">加载中…</view>
-  <view class="loading" wx:elif="{{!hasMore && orders.length > 0}}">没有更多了</view>
+  <!-- 底部导航（自定义组件，见 sub-seller/components/bottom-nav） -->
+  <bottom-nav current="order" />
 
 </view>

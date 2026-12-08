@@ -1,32 +1,156 @@
-/* sub-seller/pages/order-manage/order-manage.wxss */
-.page {
-  padding: 0 24rpx 40rpx;
+/* sub-seller/pages/order-manage/order-manage.wxss —— 商家订单管理
+ * 标签栏、订单卡片、状态标签、商品行、按钮等通用样式全部来自商家端共享样式，
+ * 这里只写本页独有的部分（WXSS 的 @import 在编译期展开，作用域仍是本页）。
+ *
+ * 取值与 sub-buyer/pages/order-list/order-list.wxss 刻意保持一致 ——
+ * 需求要求本页与买家端「我的订单」同一风格。
+ *
+ * ⚠️ 本页只在**页面级**覆盖订单卡片的排版，不动 styles/common.wxss：
+ * 那份是订单详情、发货页共用的，改这里的作用域只到本页，别的页面不受影响。
+ *
+ * ---- 卡片整齐的两个前提（改动时别破坏）----
+ * 1. 每张卡片的高度只由「内容」决定，不由「第几条」决定。所以所有会影响高度的
+ *    文案行（订单号、时间、金额、商品名）都必须**不换行**：一旦某条订单的订单号
+ *    长到换行，那张卡片就会比别的卡高一截 —— 这是「某一条卡片高度异常」最常见的成因。
+ * 2. 卡片之间、以及「标签栏 → 第一条卡片」之间的间距要取同一个值。前者由
+ *    .card 的 margin-bottom 给，后者由 .chip-bar 的 padding-bottom 给，
+ *    两处不统一时，第一条卡片看起来就会跟其余卡片对不齐。 */
+@import "../../styles/common.wxss";
+
+/* .page 是 0 24rpx 40rpx，顶部不留内边距，好让标签栏吸顶贴住导航栏 */
+
+/* ==================== 状态标签栏 ====================
+ * .chip-bar / .chip 来自共享样式。这里只补齐横向滚动场景下需要的两点调整。 */
+.chip-bar {
+  /* .page 左右各有 24rpx 内边距，吸顶时列表内容会从这两条缝里透出来。
+     用负外边距把标签栏拉成通栏，再用内边距把标签推回正确位置。 */
+  margin: 0 -24rpx;
+  /* 底部刻意给 24rpx，与 .card 的 margin-bottom 取同一个值：
+     这样「标签栏 → 第一条卡片」的间距和卡片之间完全一致，
+     第一条卡片不会比其余卡片靠上或靠下 */
+  padding: 20rpx 24rpx 24rpx;
 }
 
-/* 状态筛选 */
-.tabs {
+/* ==================== 搜索 + 筛选入口 ==================== */
+.search-bar {
   display: flex;
+  align-items: center;
+  height: 72rpx;
+  margin-top: 20rpx;
+  padding: 0 24rpx;
+  background: #fff;
+  border-radius: 36rpx;
+}
+
+.search-icon {
+  font-size: 26rpx;
+  margin-right: 12rpx;
+  color: #999;
+}
+
+.search-input {
+  flex: 1;
+  height: 72rpx;
+  font-size: 28rpx;
+  color: #333;
+}
+
+.search-placeholder {
+  color: #bbb;
+}
+
+.search-clear {
+  padding: 0 8rpx;
+  font-size: 26rpx;
+  color: #999;
+}
+
+.filter-toggle {
+  position: relative;
+  margin-left: 20rpx;
+  padding: 8rpx 20rpx;
+  border: 2rpx solid #07c160;
+  border-radius: 24rpx;
+  font-size: 24rpx;
+  color: #07c160;
+}
+
+.filter-toggle.active {
+  background: #07c160;
+  color: #fff;
+}
+
+/* 有筛选条件时的红点 */
+.filter-dot {
+  position: absolute;
+  top: -4rpx;
+  right: -4rpx;
+  width: 14rpx;
+  height: 14rpx;
+  border-radius: 50%;
+  background: #e64340;
+}
+
+/* ==================== 日期筛选面板 ==================== */
+.filter-panel {
+  margin-top: 16rpx;
+  padding: 8rpx 24rpx;
   background: #fff;
   border-radius: 16rpx;
-  margin: 24rpx 0;
-  overflow: hidden;
 }
 
-.tab {
-  flex: 1;
-  text-align: center;
-  padding: 24rpx 0;
-  font-size: 26rpx;
+.filter-row {
+  display: flex;
+  align-items: center;
+  padding: 20rpx 0;
+  border-bottom: 2rpx solid #f7f7f7;
+  font-size: 28rpx;
+}
+
+.filter-label {
+  width: 160rpx;
   color: #666;
 }
 
-.tab.active {
-  color: #07c160;
-  font-weight: 600;
-  box-shadow: inset 0 -4rpx 0 #07c160;
+.filter-value {
+  color: #333;
 }
 
-/* 订单卡片 */
+.filter-ops {
+  display: flex;
+  justify-content: flex-end;
+  padding: 16rpx 0;
+}
+
+/* ==================== tab 角标 ==================== */
+.chip-badge {
+  margin-left: 8rpx;
+  padding: 0 10rpx;
+  border-radius: 16rpx;
+  background: #e64340;
+  color: #fff;
+  font-size: 20rpx;
+  line-height: 28rpx;
+}
+
+/* 选中态的红底角标保持可读 */
+.chip.active .chip-badge {
+  background: #fff;
+  color: #07c160;
+}
+
+/* ==================== 订单卡片 ==================== */
+
+/* 圆角显式写一遍，与 .card 一致。
+   本页所有卡片都是 .card.order，圆角天然统一；这里写明是为了将来 .card 调整时
+   能一眼看出本页依赖它，而不是靠继承悄悄跟着变。 */
+.order {
+  border-radius: 16rpx;
+}
+
+/* 头部：订单号靠左、状态标签靠右。
+   两条都禁止换行 —— 订单号过长时省略，状态标签也不参与收缩，
+   否则头部会比别的卡片高，整张卡片跟着错位。 */
 .order-head {
   display: flex;
   justify-content: space-between;
@@ -36,78 +160,159 @@
 }
 
 .order-no {
-  font-size: 26rpx;
-  color: #666;
-}
-
-.status {
-  font-size: 24rpx;
-  padding: 4rpx 16rpx;
-  border-radius: 20rpx;
-}
-
-.status-warn {
-  background: rgba(255, 151, 106, 0.12);
-  color: #ff976a;
-}
-
-.status-primary {
-  background: rgba(7, 193, 96, 0.1);
-  color: #07c160;
-}
-
-.status-done {
-  background: #f2f2f2;
-  color: #999;
-}
-
-.order-items {
-  padding: 20rpx 0;
-}
-
-.order-item {
-  display: flex;
-  justify-content: space-between;
-  font-size: 28rpx;
-  line-height: 1.8;
-}
-
-.goods-name {
-  color: #333;
+  /* 占满剩余宽度但在放不下时截断，不换行 —— 换行会撑高头部 */
   flex: 1;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-}
-
-.goods-count {
-  color: #999;
-  margin-left: 20rpx;
-}
-
-.order-foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
   font-size: 24rpx;
   color: #999;
-  padding-top: 16rpx;
+}
+
+.order-head .status {
+  /* 不收缩：状态文字（「待确认发货」等）被压窄换行同样会把头部撑高 */
+  flex: none;
+  margin-left: 16rpx;
+}
+
+/* 商品行最后一条去掉分隔线，避免与 .order-foot 的上边框叠成两条 */
+.order .goods.last {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+/* ==================== 卡片底部 ====================
+ * 分两行排：
+ *   第一行 时间（左）… 金额（右）
+ *   第二行 查看详情 + 发货，并排靠右
+ *
+ * 为什么拆成两行：原来时间、金额、按钮三者挤在同一行，靠 flex 互相让宽，
+ * 按钮个数一变（可发货的订单有两个、其余只有一个）整行的宽度分配就变，
+ * 卡片底部因此参差不齐。拆行之后每行各管一件事，宽度不再互相牵制。 */
+.order-foot {
+  display: flex;
+  flex-direction: column;
+  margin-top: 20rpx;
+  padding-top: 20rpx;
   border-top: 2rpx solid #f2f2f2;
 }
 
-.order-ops {
+/* 第一行：时间左对齐、金额靠右 */
+.order-meta {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 24rpx;
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: space-between;
+  width: 100%;
 }
 
-.btn {
-  height: 68rpx;
-  line-height: 68rpx;
-  padding: 0 44rpx;
-  border-radius: 34rpx;
+.order-time {
+  /* 时间左对齐；可被压缩但不换行，放不下就省略 */
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 24rpx;
+  color: #999;
+}
+
+.order-total {
+  /* 金额靠右：由上一行的 space-between 推到行尾，这里只负责不被挤走、不换行 */
+  flex: none;
+  margin-top: 0; /* 原先是上下排布局留的间距，改成同一行后必须清掉 */
+  margin-left: 20rpx;
   font-size: 26rpx;
-  margin: 0;
-  background: #07c160;
-  color: #fff;
+  color: #333;
+  white-space: nowrap;
+}
+
+/* 第二行：按钮并排、整体靠右，与上一行拉开固定间距 */
+.order-btns {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  width: 100%;
+  margin-top: 20rpx;
+  margin-left: 0; /* 原先是同行布局留的左边距，去掉 */
+}
+
+/* 两个按钮宽度严格一致：写死等宽，不靠文案撑。
+   「查看详情」和「发货」恰好都是 4 个字才会凑巧一样宽，一旦文案变化
+   （比如驳回后变成「重新拍照」）就会不齐；把 padding 归零、宽度交给
+   width 之后，按钮宽度与文案彻底无关。 */
+.order-btns .btn {
+  flex: none;
+  width: 180rpx;
+  padding: 0;
+  text-align: center;
+  white-space: nowrap;
+}
+
+.order-btns .btn + .btn {
+  margin-left: 16rpx;
+}
+
+/* ==================== 买家驳回原因 ====================
+ * 只在被驳回的订单上出现，商家据此决定重拍什么。
+ * 它会让那张卡片变高，这是内容差异而非排版错位，属预期。 */
+.reject-note {
+  display: flex;
+  align-items: flex-start;
+  padding: 16rpx;
+  margin-top: 20rpx;
+  background: #fff8f0;
+  border: 2rpx solid #ffe0b2;
+  border-radius: 12rpx;
+}
+
+.reject-label {
+  flex: none;
+  margin-right: 12rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.reject-text {
+  flex: 1;
+  font-size: 24rpx;
+  color: #e64340;
+  line-height: 1.5;
+  word-break: break-all;
+}
+
+/* ==================== 驳回达上限 / 商家取消 ==================== */
+.blocked-note {
+  padding: 16rpx;
+  margin-top: 16rpx;
+  background: rgba(230, 67, 64, 0.06);
+  border-radius: 12rpx;
+  font-size: 24rpx;
+  color: #e64340;
+  line-height: 1.5;
+}
+
+.cancel-note {
+  display: flex;
+  align-items: flex-start;
+  padding: 16rpx;
+  margin-top: 16rpx;
+  background: #f7f7f7;
+  border-radius: 12rpx;
+}
+
+.cancel-label {
+  flex: none;
+  margin-right: 12rpx;
+  font-size: 22rpx;
+  color: #999;
+}
+
+.cancel-text {
+  flex: 1;
+  font-size: 24rpx;
+  color: #666;
+  line-height: 1.5;
+  word-break: break-all;
 }

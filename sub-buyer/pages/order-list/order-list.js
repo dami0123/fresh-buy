@@ -7,7 +7,10 @@
 // 可信 OPENID 过滤，从根本上保证只返回本人的订单（见该函数头部注释）。
 const { formatPrice, formatTime } = require('../../../utils/format')
 const { toDate, toDisplayUrls } = require('../../utils/display')
-const { ORDER_STATUS, ORDER_STATUS_TEXT, ORDER_STATUS_THEME } = require('../../../utils/constant')
+const { ROLE, ORDER_STATUS, ORDER_STATUS_TEXT, ORDER_STATUS_THEME } = require('../../../utils/constant')
+
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { guardPage } = require('../../../utils/auth')
 
 const PAGE_SIZE = 10 // 与 getMyOrders 的默认值一致，上限为 20
 
@@ -18,12 +21,20 @@ const PAGE_SIZE = 10 // 与 getMyOrders 的默认值一致，上限为 20
  * 文案一律取自 constant.js 的 ORDER_STATUS_TEXT，不在这里重抄中文 ——
  * 否则改常量时容易只改一处，另一处悄悄失效（CLAUDE.md 对该坑有明确记录）。
  */
+/**
+ * tab 的状态取值与文案。
+ *
+ * -1 表示「全部」。
+ * 2 待确认发货已废弃（商家发货即配送中），因此 tab 里不再有它；
+ * 老订单由 migrateOrderStatus 迁成 3，迁移前只会出现在「全部」里。
+ */
 const TAB_STATUSES = [
   -1,
   ORDER_STATUS.PENDING_SHIP,          // 1 待发货
-  ORDER_STATUS.PENDING_CONFIRM_SHIP,  // 2 待确认发货
   ORDER_STATUS.DELIVERING,            // 3 配送中
-  ORDER_STATUS.FINISHED               // 4 已完成
+  ORDER_STATUS.FINISHED,              // 4 已完成
+  ORDER_STATUS.AFTER_SALE,            // 5 售后中
+  ORDER_STATUS.CLOSED                 // 6 已关闭
 ]
 
 const TABS = TAB_STATUSES.map((status) => ({
@@ -60,7 +71,7 @@ function decorateOrder(order) {
   }
 }
 
-Page({
+Page(guardPage(ROLE.BUYER, {
   data: {
     tabs: TABS,
     activeStatus: -1,        // 当前 tab 的状态值，-1 表示全部
@@ -73,7 +84,19 @@ Page({
     error: ''
   },
 
-  onLoad() {
+  /**
+   * @param {Object} [options] 支持 ?status=5 直接落到对应 tab
+   *   （个人中心的「售后中」「已完成」等快捷入口用它跳转）
+   */
+  onLoad(options) {
+    const wanted = Number(options && options.status)
+    const tab = TABS.filter((item) => item.status === wanted)[0]
+
+    // 只接受 TABS 里真实存在的状态，避免 ?status=abc 把列表筛成空的
+    if (tab) {
+      this.setData({ activeStatus: tab.status, emptyText: tab.emptyText })
+    }
+
     this.loadOrders(true)
   },
 
@@ -234,4 +257,4 @@ Page({
       fail: () => wx.redirectTo({ url: '/sub-buyer/pages/home/home' })
     })
   }
-})
+}))

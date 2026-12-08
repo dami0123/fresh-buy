@@ -8,6 +8,7 @@ cloud.init({ env: cloud.DYNAMIC_CURRENT_ENV })
 const db = cloud.database()
 const products = db.collection('products')
 const carts = db.collection('cart')
+const users = db.collection('users')
 
 const MAX_COUNT = 99
 
@@ -27,15 +28,28 @@ exports.main = async (event) => {
   }
 
   try {
+    /*
+      归属键优先用 users._id（openid 会随账号密码登录在账号之间转移，当归属键会串号）。
+      历史购物车行的 userId 还是 openid，故校验时两种都认；更新时顺手迁移成 _id。
+    */
+    const accountRes = await users.where({ openid: OPENID }).limit(1).get()
+    const account = accountRes.data[0]
+    if (!account) {
+      return { code: -1, msg: '账号信息缺失，请重新登录后再试' }
+    }
+
     const cartRes = await carts.doc(cartId).get().catch(() => null)
     if (!cartRes || !cartRes.data) {
       return { code: -1, msg: '购物车条目不存在' }
     }
 
     const cart = cartRes.data
+    const owned = cart.userId === account._id ||
+      cart.userId === OPENID ||
+      cart._openid === OPENID
 
     // ---- 越权校验：只能操作自己的条目 ----
-    if (cart.userId !== OPENID) {
+    if (!owned) {
       return { code: -2, msg: '无权操作该条目' }
     }
 
@@ -53,7 +67,8 @@ exports.main = async (event) => {
     }
 
     await carts.doc(cartId).update({
-      data: { count, updateTime: new Date() }
+      // userId 一并写回 _id：历史行就地迁移，下次读购物车不必再走兼容分支
+      data: { count, userId: account._id, updateTime: new Date() }
     })
 
     return { code: 0, msg: '已更新', cartId, count }

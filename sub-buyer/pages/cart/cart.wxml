@@ -20,7 +20,12 @@
         <view class="cart-name">{{item.name}}</view>
         <view class="cart-price price">¥{{item.priceText}}</view>
         <view class="cart-actions">
-          <text class="counter-text">×{{item.count}}</text>
+          <!-- 数量加减：乐观更新，云函数失败时回滚（见 cart.js 的 changeCount） -->
+          <view class="counter">
+            <view class="counter-btn" data-id="{{item._id}}" bindtap="onMinus">−</view>
+            <view class="counter-value">{{item.count}}</view>
+            <view class="counter-btn" data-id="{{item._id}}" bindtap="onPlus">＋</view>
+          </view>
           <text class="subtotal">小计 ¥{{item.subtotalText}}</text>
           <text class="remove" data-id="{{item._id}}" bindtap="onRemove">删除</text>
         </view>
@@ -32,6 +37,7 @@
       <view class="bar-total">
         共 {{totalCount}} 件，合计 <text class="price">¥{{totalText}}</text>
       </view>
+      <text class="bar-link" bindtap="onClear" wx:if="{{carts.length > 0}}">清空</text>
       <button class="btn btn-primary" bindtap="onCheckout" disabled="{{submitting}}">结算</button>
     </view>
   </block>

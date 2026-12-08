@@ -17,3 +17,23 @@
 .card-title-ops .link {
   padding: 8rpx 0;
 }
+
+/* ==================== 价格 / 库存变动提示 ====================
+ * 与「售后未通过」横幅同属「需要用户注意」的信息，但这里是中性提醒，
+ * 用橙色而不是红色 —— 红色留给错误与驳回。 */
+.price-warn {
+  background: rgba(255, 151, 106, 0.08);
+}
+
+.price-warn-title {
+  font-size: 28rpx;
+  font-weight: 600;
+  color: #ff976a;
+  margin-bottom: 12rpx;
+}
+
+.price-warn-text {
+  font-size: 26rpx;
+  color: #666;
+  line-height: 1.6;
+}

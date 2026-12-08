@@ -1,0 +1,9 @@
+{
+  "name": "addressManage",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家地址簿：列表 / 新增 / 编辑 / 删除 / 设默认（同步维护 users.address）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

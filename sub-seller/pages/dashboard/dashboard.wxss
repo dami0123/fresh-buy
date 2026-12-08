@@ -1,46 +1,127 @@
-/* sub-seller/pages/dashboard/dashboard.wxss */
-.page {
+/* sub-seller/pages/dashboard/dashboard.wxss —— 商家端首页：本店商品网格
+ *
+ * 商品网格的取值与 sub-buyer/pages/home/home.wxss **逐条对齐**
+ * （两列 48% 宽、16rpx 圆角、320rpx 封面、24rpx 行距、名称省略号、底部两端对齐），
+ * 需求要求「样式和买家商品页保持一致」。改这里的数值时看一眼买家端那份。
+ *
+ * @import 商家端共享样式：本页用到 .page / .card / .btn / .btn-plain / .btn-block。
+ * 注意 common.wxss 已定义 .page（0 24rpx 40rpx），本页**不再重定义**，
+ * 与买家端首页取同一个值（原来是 24rpx 四边，会让网格比买家端靠内 24rpx，
+ * 两端的卡片边缘对不齐）。 */
+@import "../../styles/common.wxss";
+
+/* ==================== 经营概览 ==================== */
+.stats-card {
+  background: #fff;
+  border-radius: 16rpx;
   padding: 24rpx;
+  margin: 24rpx 0;
 }
 
-/* 指标卡片：两列 */
-.stat-grid {
+.stats-top {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
 }
 
-.stat-card {
-  width: 48%;
-  background: #fff;
-  border-radius: 16rpx;
-  padding: 40rpx 24rpx;
-  margin-bottom: 24rpx;
+.stat {
+  flex: 1;
   text-align: center;
 }
 
-.stat-value {
-  font-size: 56rpx;
+.stat-num {
+  font-size: 40rpx;
   font-weight: 600;
   color: #333;
   line-height: 1.2;
 }
 
-.stat-value.warn {
-  color: #ff976a;
-}
-
-.stat-value.primary {
-  color: #07c160;
+/* 售后中 > 0 时标红：这是商家需要主动关注的待办 */
+.stat-num.warn {
+  color: #e64340;
 }
 
 .stat-label {
-  margin-top: 12rpx;
-  font-size: 26rpx;
+  margin-top: 8rpx;
+  font-size: 24rpx;
   color: #999;
 }
 
-/* 菜单 */
+.stats-sales {
+  margin-top: 20rpx;
+  padding-top: 20rpx;
+  border-top: 2rpx solid #f7f7f7;
+  font-size: 26rpx;
+  color: #666;
+  display: flex;
+  align-items: baseline;
+}
+
+.stats-products {
+  margin-left: auto;
+  font-size: 24rpx;
+  color: #999;
+}
+
+/* ==================== 商品网格 ==================== */
+.product-grid {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+
+.product-card {
+  /* 相对定位：给下面绝对定位的「已下架」角标做参照 */
+  position: relative;
+  width: 48%;
+  background: #fff;
+  border-radius: 16rpx;
+  overflow: hidden;
+  margin-bottom: 24rpx;
+  padding-bottom: 20rpx;
+}
+
+.product-cover {
+  width: 100%;
+  height: 320rpx;
+  background: #f0f0f0;
+  display: block;
+}
+
+.product-name {
+  font-size: 28rpx;
+  color: #333;
+  padding: 16rpx 20rpx 8rpx;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.product-bottom {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 0 20rpx;
+}
+
+.stock {
+  font-size: 22rpx;
+  color: #999;
+}
+
+/* 已下架角标：买家端没有这一块，取值与 product-manage 的 .tag-off 同色系，
+   但压在半透明底上，保证商品图再亮也看得清。 */
+.product-off {
+  position: absolute;
+  top: 16rpx;
+  right: 16rpx;
+  padding: 4rpx 16rpx;
+  border-radius: 20rpx;
+  font-size: 22rpx;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+/* ==================== 快捷入口 ==================== */
 .menu {
   padding: 0 24rpx;
 }
@@ -63,13 +144,7 @@
   font-size: 36rpx;
 }
 
-.btn {
-  width: 100%;
-  height: 88rpx;
-  line-height: 88rpx;
+/* ==================== 退出入口 ==================== */
+.logout-wrap {
   margin-top: 40rpx;
-  border-radius: 44rpx;
-  font-size: 30rpx;
-  background: #fff;
-  color: #666;
 }

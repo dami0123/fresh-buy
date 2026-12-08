@@ -1,0 +1,9 @@
+{
+  "name": "manageCategory",
+  "version": "1.0.0",
+  "description": "FreshBuy 商家维护商品分类（categories 集合：列表 / 新增 / 编辑 / 停用）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -1,4 +1,5 @@
 {
-  "navigationBarTitleText": "售后处理",
-  "usingComponents": {}
+  "navigationBarTitleText": "售后详情",
+  "enablePullDownRefresh": true,
+  "backgroundTextStyle": "dark"
 }

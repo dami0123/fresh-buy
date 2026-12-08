@@ -57,13 +57,13 @@
   color: #999;
 }
 
-.counter-text {
-  margin-right: 24rpx;
-}
+/* 数量计数器：.counter / .counter-btn / .counter-value 来自共享样式 */
 
 .subtotal {
   flex: 1;
+  text-align: right;
   color: #666;
+  margin-right: 20rpx;
 }
 
 .remove {
@@ -97,6 +97,14 @@
 .bar-total {
   font-size: 26rpx;
   color: #666;
+}
+
+/* 「清空」放在结算按钮左边，纯文本样式，避免抢主按钮的视觉焦点 */
+.bar-link {
+  font-size: 26rpx;
+  color: #999;
+  margin-right: 24rpx;
+  padding: 8rpx 0;
 }
 
 .btn {

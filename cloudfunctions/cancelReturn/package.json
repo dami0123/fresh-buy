@@ -1,0 +1,9 @@
+{
+  "name": "cancelReturn",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家撤回售后申请（订单 5 售后中 → 回退到发起前的 3/4）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

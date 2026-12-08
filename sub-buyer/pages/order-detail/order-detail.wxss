@@ -31,6 +31,37 @@
   line-height: 1.6;
 }
 
+/* ==================== 判责依据 ====================
+ * 三个维度各占一行：左标签、右结论，结论用颜色区分「通过 / 不通过」。
+ * 数据来自 aiResult.raw.vision（见 order-detail.js 的 buildJudgeDetail）。 */
+.judge-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  padding: 18rpx 0;
+  border-bottom: 2rpx solid #f7f7f7;
+  font-size: 26rpx;
+  color: #333;
+}
+
+.judge-row:last-child {
+  border-bottom: none;
+}
+
+.judge-label {
+  color: #999;
+  margin-right: 24rpx;
+  flex-shrink: 0;
+}
+
+.judge-good {
+  color: #07c160;
+}
+
+.judge-bad {
+  color: #e64340;
+}
+
 /* ==================== 商品清单 ==================== */
 /* 商品行最后一条去掉分隔线，避免与合计行叠成两条 */
 .goods.last {

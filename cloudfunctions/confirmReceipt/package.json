@@ -1,0 +1,9 @@
+{
+  "name": "confirmReceipt",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家确认收货（订单 3 配送中 → 4 已完成，写 receiveAt）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

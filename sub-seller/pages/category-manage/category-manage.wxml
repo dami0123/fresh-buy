@@ -1,0 +1,108 @@
+<!-- sub-seller/pages/category-manage/category-manage.wxml —— 商品分类管理 -->
+<view class="page">
+
+  <view class="hint" wx:if="{{!formVisible}}">
+    分类会出现在买家首页的筛选栏与商品表单里；标识创建后不可修改。
+  </view>
+
+  <view class="hint danger" wx:if="{{missingCollection}}">
+    云数据库里还没有 categories 集合。请先在「云开发控制台 → 数据库」新建该集合，
+    再回来新增分类；在此之前商品可以使用内置的四个分类，不影响下单。
+  </view>
+
+  <view class="loading" wx:if="{{loading}}">加载中…</view>
+  <view class="empty" wx:elif="{{error}}">{{error}}</view>
+
+  <block wx:else>
+
+    <!-- ==================== 分类列表 ==================== -->
+    <view class="card cat-item" wx:for="{{categories}}" wx:key="_id">
+      <view class="cat-main">
+        <view class="cat-name">
+          {{item.name}}
+          <text class="status {{item.enabled ? 'status-primary' : 'status-muted'}}">
+            {{item.enabled ? '启用中' : '已停用'}}
+          </text>
+        </view>
+        <view class="cat-meta">
+          <text class="cat-key">标识 {{item.key}}</text>
+          <text class="cat-sort">排序 {{item.sort}}</text>
+        </view>
+      </view>
+
+      <view class="cat-ops">
+        <text class="link" data-id="{{item._id}}" catchtap="onEdit">编辑</text>
+        <text class="link link-danger" data-id="{{item._id}}" catchtap="onRemove">停用</text>
+      </view>
+    </view>
+
+    <view class="empty" wx:if="{{!categories.length}}">
+      <view class="empty-icon">🗂️</view>
+      <view>还没有分类，先建一个吧</view>
+    </view>
+
+    <!-- ==================== 新增按钮 ==================== -->
+    <button class="btn btn-primary btn-block add-btn" wx:if="{{!formVisible}}" bindtap="onAdd">＋ 新增分类</button>
+
+    <!-- ==================== 新增 / 编辑表单 ==================== -->
+    <view class="card" wx:if="{{formVisible}}">
+      <view class="card-title">{{editing ? '编辑分类' : '新增分类'}}</view>
+
+      <view class="form-row">
+        <text class="form-label">分类标识</text>
+        <!-- 编辑时只读：key 是 products.category 的关联键，改了会让存量商品丢分类 -->
+        <text class="form-readonly" wx:if="{{editing}}">{{form.key}}</text>
+        <input
+          wx:else
+          class="form-input"
+          value="{{form.key}}"
+          data-field="key"
+          bindinput="onInput"
+          placeholder="如：vegetable"
+          placeholder-class="is-placeholder"
+          maxlength="20"
+        />
+      </view>
+
+      <view class="form-row">
+        <text class="form-label">分类名称</text>
+        <input
+          class="form-input"
+          value="{{form.name}}"
+          data-field="name"
+          bindinput="onInput"
+          placeholder="如：蔬菜"
+          placeholder-class="is-placeholder"
+          maxlength="20"
+        />
+      </view>
+
+      <view class="form-row">
+        <text class="form-label">排序</text>
+        <input
+          class="form-input"
+          type="number"
+          value="{{form.sort}}"
+          data-field="sort"
+          bindinput="onInput"
+          placeholder="数字越小越靠前"
+          placeholder-class="is-placeholder"
+        />
+      </view>
+
+      <view class="form-row form-row-last">
+        <text class="form-label">启用</text>
+        <switch checked="{{form.enabled}}" color="#07c160" bindchange="onEnabledChange" />
+      </view>
+
+      <view class="form-error" wx:if="{{formError}}">{{formError}}</view>
+
+      <view class="form-ops">
+        <button class="btn btn-plain" bindtap="onCancelForm" disabled="{{saving}}">取消</button>
+        <button class="btn btn-primary" bindtap="onSave" disabled="{{saving}}">保存</button>
+      </view>
+    </view>
+
+  </block>
+
+</view>

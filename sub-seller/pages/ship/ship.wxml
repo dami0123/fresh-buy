@@ -1,4 +1,64 @@
-<!-- sub-seller/pages/ship/ship.wxml —— 发货拍照（空骨架，待同伴 B 填充） -->
+<!-- sub-seller/pages/ship/ship.wxml —— 发货拍照
+     2026-12：发货即配送中，不再有「买家确认发货照片」的环节，也没有驳回重拍 UI。 -->
 <view class="page">
-  <view class="placeholder">发货拍照 · 待实现</view>
+
+  <view class="loading" wx:if="{{loading}}">加载中…</view>
+
+  <view class="empty" wx:elif="{{error}}">{{error}}</view>
+
+  <block wx:else>
+
+    <!-- ==================== 订单摘要 ==================== -->
+    <view class="card">
+      <view class="card-title">订单信息</view>
+      <view class="kv"><text class="kv-label">订单号</text><text class="kv-value">{{orderNo}}</text></view>
+      <view class="kv"><text class="kv-label">商品</text><text class="kv-value">共 {{orderCount}} 件</text></view>
+      <view class="kv"><text class="kv-label">金额</text><text class="kv-value price">¥{{orderPriceText}}</text></view>
+    </view>
+
+    <!-- ==================== 发货照片 ==================== -->
+    <view class="card">
+      <view class="card-title">
+        <text>发货照片（第 {{roundTotal}} 轮）</text>
+        <text class="card-title-tip">需 {{photoCount}} 张</text>
+      </view>
+
+      <view class="thumbs">
+        <view class="thumb-wrap" wx:for="{{photos}}" wx:key="*this">
+          <image
+            class="thumb"
+            src="{{item}}"
+            mode="aspectFill"
+            data-src="{{item}}"
+            bindtap="onPreview"
+          />
+          <view class="thumb-del" data-index="{{index}}" catchtap="onDeletePhoto">×</view>
+        </view>
+
+        <view class="thumb-add" wx:if="{{photos.length < photoCount}}" bindtap="onChoosePhoto">
+          <text class="thumb-add-icon">＋</text>
+          <text class="thumb-add-text">{{photos.length}}/{{photoCount}}</text>
+        </view>
+      </view>
+
+      <view class="hint">
+        3 张建议覆盖：整体外观、有问题可能的部位特写、包装与快递面单。
+        这些照片是买家收货后发起货损售后时判责的唯一对比基准，请拍清楚。
+      </view>
+      <view class="hint" wx:if="{{roundTotal > 1}}">这是本单的第 {{roundTotal}} 轮发货（前几轮已归档，买家仍可回看）。</view>
+    </view>
+
+    <!-- ==================== 底部提交栏 ==================== -->
+    <view class="bar-placeholder"></view>
+    <view class="bar">
+      <view class="bar-tip">{{photos.length}}/{{photoCount}} 张</view>
+      <button
+        class="btn btn-primary"
+        bindtap="onSubmit"
+        disabled="{{!canSubmit || submitting}}"
+      >提交发货</button>
+    </view>
+
+  </block>
+
 </view>

@@ -1,0 +1,9 @@
+{
+  "name": "getSellerStats",
+  "version": "1.0.0",
+  "description": "FreshBuy 商家数据概览（按 users._id 归属统计本店商品与订单）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

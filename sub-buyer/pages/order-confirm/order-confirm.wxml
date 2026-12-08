@@ -14,6 +14,7 @@
       <view class="card-title">
         <text>收货地址</text>
         <view class="card-title-ops">
+          <text class="link" wx:if="{{addressBookCount > 0}}" bindtap="onPickAddress">常用地址</text>
           <text class="link" bindtap="onPasteAddress">粘贴地址</text>
           <text class="link" bindtap="onChooseWxAddress">微信地址</text>
         </view>
@@ -34,7 +35,8 @@
 
       <view class="form-row {{errorField === 'phone' ? 'is-error' : ''}}">
         <text class="form-label">手机号</text>
-        <!-- 不用 type="number"：粘贴进来的地址里座机号可能带 '-'，数字键盘会吃掉它 -->
+        <!-- 不用 type="number"：粘贴进来的地址里座机号可能带 '-'，数字键盘会吃掉它。
+             提交时会做格式校验（手机号 1[3-9]xxxxxxxxx，或座机 0xxx-xxxxxxx） -->
         <input
           class="form-input"
           value="{{address.phone}}"
@@ -71,6 +73,16 @@
           auto-height
         />
       </view>
+    </view>
+
+    <!-- ==================== 价格 / 库存变动提示 ====================
+         购物车行存的是加购时的价格快照，本页会按数据库现价刷新一遍。
+         只要有过调整（改价 / 下架移除 / 售罄移除 / 数量下调），就把原因摊开告诉用户，
+         避免出现「看到的价格和订单金额不一致」这种说不清的体验。 -->
+    <view class="card price-warn" wx:if="{{priceChanged}}">
+      <view class="price-warn-title">价格 / 库存有变动</view>
+      <view class="price-warn-text">{{priceChangeText}}</view>
+      <view class="hint">清单与合计已按最新价格重算，最终金额以下单结果为准。</view>
     </view>
 
     <!-- ==================== 商品清单 ==================== -->

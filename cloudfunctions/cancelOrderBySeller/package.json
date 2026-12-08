@@ -1,0 +1,9 @@
+{
+  "name": "cancelOrderBySeller",
+  "version": "1.0.0",
+  "description": "FreshBuy 商家取消订单（缺货/无法发货）：1 待发货 → 6 已关闭，回补库存",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

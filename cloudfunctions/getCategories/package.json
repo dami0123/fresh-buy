@@ -1,0 +1,9 @@
+{
+  "name": "getCategories",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家首页分类列表（categories 集合为空时返回空数组，前端兜底）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

@@ -1,0 +1,9 @@
+{
+  "name": "resolveReturn",
+  "version": "1.0.0",
+  "description": "FreshBuy 买家选择售后收尾方式：退款（5→6）或补发（5→1，reshipCount+1）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

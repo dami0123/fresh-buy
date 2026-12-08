@@ -1,0 +1,9 @@
+{
+  "name": "getSellerProducts",
+  "version": "1.0.0",
+  "description": "FreshBuy 商家商品列表（按 users._id 归属过滤 + skip/limit 分页）",
+  "main": "index.js",
+  "dependencies": {
+    "wx-server-sdk": "~2.6.3"
+  }
+}

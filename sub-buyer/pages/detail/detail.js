@@ -3,9 +3,13 @@
 // 一切写操作（加购、下单）必须经由云函数。
 const { formatPrice, calcTotal } = require('../../../utils/format')
 
+// 身份守卫：本页只对买家开放，商家账号进来会被弹窗送回其首页（详见 utils/auth.js）。
+const { ROLE } = require('../../../utils/constant')
+const { guardPage } = require('../../../utils/auth')
+
 const db = wx.cloud.database()
 
-Page({
+Page(guardPage(ROLE.BUYER, {
   data: {
     productId: '',
     product: null,
@@ -13,7 +17,8 @@ Page({
     totalText: '0.00',
     loading: true,
     error: '',
-    submitting: false
+    submitting: false,
+    soldOut: false      // 库存为 0：加购与立即购买都禁用
   },
 
   onLoad(options) {
@@ -34,7 +39,7 @@ Page({
       .then((res) => {
         const product = res.data
         product.priceText = formatPrice(product.price)
-        this.setData({ product, loading: false })
+        this.setData({ product, loading: false, soldOut: (Number(product.stock) || 0) <= 0 })
         this.refreshTotal()
       })
       .catch((err) => {
@@ -77,6 +82,12 @@ Page({
    * 不能只看调用有没有 fail —— 业务失败也是 success 回调。
    */
   addCart() {
+    // 售罄商品不该走到云函数才被拒：先在本地挡一下，提示更直接
+    if (this.data.soldOut) {
+      wx.showToast({ title: '商品已售罄', icon: 'none' })
+      return
+    }
+
     wx.cloud.callFunction({
       name: 'addToCart',
       data: {
@@ -113,6 +124,11 @@ Page({
   onBuyNow() {
     if (this.data.submitting) return
 
+    if (this.data.soldOut) {
+      wx.showToast({ title: '商品已售罄', icon: 'none' })
+      return
+    }
+
     const { product, count } = this.data
     if (!product) return
 
@@ -134,4 +150,4 @@ Page({
       }
     })
   }
-})
+}))
